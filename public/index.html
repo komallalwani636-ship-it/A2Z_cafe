@@ -476,9 +476,10 @@ async function api(path,opts={}){
 }
 function setOnline(ok){ $("#syncStatus").textContent=ok?"● Synced":"● Offline"; $("#localBanner").hidden=ok }
 
+let waConfigured=false;
 const store={
   async init(){
-    try{ await api("/api/session") }catch(e){ if(e.code===401) return; setOnline(false); setTimeout(()=>store.init(),5000); return }
+    try{ const s=await api("/api/session"); waConfigured=!!s.whatsappConfigured }catch(e){ if(e.code===401) return; setOnline(false); setTimeout(()=>store.init(),5000); return }
     hideLogin(); setOnline(true);
     await Promise.all([this.loadMenu(), this.loadOpenOrders(true)]);
     this.watchDay(dayKey());
@@ -792,6 +793,12 @@ function buildOrderPayload(){
     gstRate:rate,gst:t.gst,round:t.round,total:t.total
   };
 }
+function waNote(o){
+  if(!o.wa) return "";
+  if(o.wa.status==="sent") return " · WhatsApp sent";
+  if(o.wa.status==="failed") return " · WhatsApp failed";
+  return "";
+}
 async function updateOpenOrder({checkout=false,withReceipt=false,quiet=false}={}){
   if(!activeOrderId||!cart.length||saving) return false;
   if(!requirePhone()) return false;
@@ -801,7 +808,7 @@ async function updateOpenOrder({checkout=false,withReceipt=false,quiet=false}={}
     const saved=await store.updateOrder(activeOrderId,patch);
     if(checkout){
       resetBillForm(""); renderTables(); renderBill(); renderMenu();
-      toast(`Bill ${billLabel(saved)} checked out · ${money(saved.total)}`);
+      toast(`Bill ${billLabel(saved)} checked out · ${money(saved.total)}${waNote(saved)}`);
       if(withReceipt){ if(prn.auto) printOrder(saved); else showReceipt(saved) }
     }else{
       loadOrderIntoForm(saved); renderTables(); renderBill(); renderMenu();
@@ -829,7 +836,7 @@ async function saveOrder({status="paid",withReceipt=false}={}){
       toast(`Table ${o.table} started · #${billLabel(o)}`);
     }else{
       resetBillForm(""); renderTables(); renderBill(); renderMenu();
-      toast(`Bill ${billLabel(o)} saved · ${money(o.total)}`);
+      toast(`Bill ${billLabel(o)} saved · ${money(o.total)}${waNote(o)}`);
       if(withReceipt){ if(prn.auto) printOrder(o); else showReceipt(o) }
     }
   }catch(e){
@@ -1045,15 +1052,29 @@ async function copyText(t){
 }
 function showReceipt(o){
   const txt=receiptText(o);
+  const waBadge=o.wa?(o.wa.status==="sent"?`<p class="pstatus ok" style="margin:0">● WhatsApp bill sent to ${esc(o.wa.to||o.phone)}</p>`:`<p class="pstatus bad" style="margin:0">● WhatsApp failed: ${esc(o.wa.error||"Error")}</p>`):"";
   $("#modalRoot").innerHTML=`<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-label="Receipt">
     <h3>Bill ${billLabel(o)} · ${money(o.total)}</h3>
+    ${waBadge}
     <pre>${esc(txt)}</pre>
-    <div class="row"><button class="btn yellow" id="mPrint">🖨 Print</button><button class="btn" id="mPdf">PDF</button><button class="btn" id="mCopy">Copy for WhatsApp</button></div>
+    <div class="row"><button class="btn yellow" id="mPrint">🖨 Print</button><button class="btn" id="mPdf">PDF</button><button class="btn" id="mCopy">Copy text</button>${waConfigured&&o.status==="paid"?`<button class="btn primary" id="mWa">${o.wa&&o.wa.status==="sent"?"Resend WhatsApp":"Send WhatsApp"}</button>`:""}</div>
     <p class="note">Change printer, paper size or auto-print from 🖨 in the top bar.</p>
     <button class="btn" id="mClose">Close</button></div></div>`;
   $("#mPrint").onclick=()=>printOrder(o);
   $("#mPdf").onclick=()=>saveFile(`A2Z-bill-${billLabel(o)}.pdf`,receiptPDF(o));
   $("#mCopy").onclick=()=>copyText(txt);
+  if($("#mWa")) $("#mWa").onclick=async()=>{
+    const btn=$("#mWa"); btn.disabled=true; btn.textContent="Sending…";
+    try{
+      const j=await api(`/api/orders/${o.id}/whatsapp`,{method:"POST"});
+      const k=j.order.day; days[k]=days[k]||{orders:{}}; days[k]={orders:{...days[k].orders,[j.order.id]:j.order}}; onDayChange(k);
+      toast("WhatsApp bill sent"); showReceipt(j.order);
+    }catch(err){
+      if(err.data&&err.data.order){ const u=err.data.order, k=u.day; days[k]=days[k]||{orders:{}}; days[k]={orders:{...days[k].orders,[u.id]:u}}; onDayChange(k); showReceipt(u) }
+      toast(err.message||"Couldn't send WhatsApp bill.");
+      if(btn.isConnected){ btn.disabled=false; btn.textContent="Retry WhatsApp" }
+    }
+  };
   $("#mClose").onclick=closeModal; $("#mbg").onclick=e=>{if(e.target.id==="mbg")closeModal()};
 }
 function closeModal(){ $("#modalRoot").innerHTML="" }
@@ -1076,7 +1097,7 @@ function renderHistory(){
       <td>${esc(o.customer||"Walk-in")}${o.phone?`<div class="items-sm">${esc(o.phone)}</div>`:""}</td>
       <td>${o.lines.reduce((s,l)=>s+l.qty,0)} items<div class="items-sm">${esc(o.lines.map(l=>l.qty+"× "+l.name).join(", "))}</div></td>
       <td>${esc(o.type)}${o.table?` <span class="pill">${esc(o.table)}</span>`:""}</td>
-      <td>${o.status==="void"?`<span class="pill void">Void</span>`:(o.status==="open"?`<span class="pill open">Open</span>`:`<span class="pill ${o.pay.toLowerCase()}">${esc(o.pay)}</span>`)}</td>
+      <td>${o.status==="void"?`<span class="pill void">Void</span>`:(o.status==="open"?`<span class="pill open">Open</span>`:`<span class="pill ${o.pay.toLowerCase()}">${esc(o.pay)}</span>`)}${o.wa&&o.wa.status==="sent"?` <span class="pill cash" title="WhatsApp bill sent">WA ✓</span>`:(o.wa&&o.wa.status==="failed"?` <span class="pill void" title="${esc(o.wa.error||"Failed")}">WA !</span>`:"")}</td>
       <td class="num">${money(o.total)}</td>
       <td class="act">${o.status==="open"?`<button class="btn primary sm" data-a="resume">Open</button>`:`<button class="btn sm" data-a="view">Receipt</button>`}<button class="btn sm ${o.status==="void"?"":"danger"}" data-a="void">${o.status==="void"?"Restore":"Void"}</button></td>
     </tr>`).join("")}</tbody></table></div>
