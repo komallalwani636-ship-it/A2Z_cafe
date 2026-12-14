@@ -41,22 +41,6 @@ iPhone browsers don't support Web Bluetooth.
 
 Change `APP_PIN` in Vercel → Settings → Environment Variables, then redeploy.
 
-## Auto-send bills on WhatsApp (Meta Cloud API)
+## WhatsApp bills (no API limits)
 
-Add these Environment Variables in Vercel → **Settings → Environment Variables**, then redeploy:
-- `WHATSAPP_TOKEN` – Permanent System User access token from Meta Business Manager
-- `WHATSAPP_PHONE_ID` – Phone Number ID for `9422922091` from Meta WhatsApp Manager
-- `WHATSAPP_BUSINESS_PHONE` – `9422922091`
-- `WHATSAPP_TEMPLATE` – Name of your approved Utility template (e.g. `a2z_bill_receipt`)
-- `WHATSAPP_LANG` – Template language code (default `en`)
-
-Recommended approved **Utility** template body (5 parameters):
-```
-Thank you for visiting A2Z Café, {{1}}!
-Bill: {{2}}
-Items: {{3}}
-Total Paid: {{4}}
-Order: {{5}}
-We hope you enjoyed your meal. Visit again!
-```
-
+Clicking **📲 Send on WhatsApp** (after checkout, in Receipts, or in Orders) opens WhatsApp / WhatsApp Business on the device with the customer's mobile number, bill summary, and A2Z Café thank-you message (`9422922091`) pre-filled — no paid API or expiring tokens required.

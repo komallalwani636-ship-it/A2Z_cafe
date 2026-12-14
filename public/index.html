@@ -246,7 +246,7 @@ td.act .btn{margin-left:4px}
     <div class="brand">
       <h1>A2Z <span>Food Corner</span></h1>
       <span class="tag">Pure Veg</span>
-      <span class="status" id="syncStatus">Connecting…</span>
+      <button type="button" class="status" id="syncStatus" title="Tap to sync now" style="background:none;border:0;color:inherit;padding:2px 6px;border-radius:6px">Connecting…</button>
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="billing" aria-selected="true">Billing</button>
@@ -316,6 +316,7 @@ td.act .btn{margin-left:4px}
         <div class="totals" id="totals"></div>
         <div class="bill-actions" id="billActions"></div>
         <p class="note" id="billNote">Pick a table above to keep an order open across rounds, or save directly for Takeaway/Delivery.</p>
+        <div id="lastBillBar" hidden style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;background:var(--green-soft);border:1px solid var(--green)"></div>
       </aside>
     </div>
   </div>
@@ -474,40 +475,67 @@ async function api(path,opts={}){
   if(!r.ok) throw {code:r.status,message:j.error||"Request failed",data:j};
   return j;
 }
-function setOnline(ok){ $("#syncStatus").textContent=ok?"● Synced":"● Offline"; $("#localBanner").hidden=ok }
+function setOnline(ok){ $("#syncStatus").textContent=ok?"● Synced ↻":"● Offline"; $("#localBanner").hidden=ok }
 
-let waConfigured=false;
+let lastActivity=Date.now(), lastSyncTs=0, syncing=false, lastPaidOrder=null;
+const IDLE_MS=4*60*1000, POLL_MS=60*1000;
+["pointerdown","keydown","input"].forEach(ev=>document.addEventListener(ev,()=>{
+  const wasIdle=Date.now()-lastActivity>=IDLE_MS;
+  lastActivity=Date.now();
+  if(wasIdle && Date.now()-lastSyncTs>POLL_MS && !document.hidden && $("#login").hidden) store.refresh();
+},{passive:true}));
+
 const store={
   async init(){
-    try{ const s=await api("/api/session"); waConfigured=!!s.whatsappConfigured }catch(e){ if(e.code===401) return; setOnline(false); setTimeout(()=>store.init(),5000); return }
+    try{ await api("/api/session") }catch(e){ if(e.code===401) return; setOnline(false); setTimeout(()=>store.init(),5000); return }
     hideLogin(); setOnline(true);
-    await Promise.all([this.loadMenu(), this.loadOpenOrders(true)]);
     this.watchDay(dayKey());
-    if(!store.timer) store.timer=setInterval(()=>store.refresh(),15000);
+    await this.syncAll(dayKey(),true);
+    if(!store.timer) store.timer=setInterval(()=>{
+      if(!document.hidden && $("#login").hidden && Date.now()-lastActivity<IDLE_MS) store.refresh();
+    },POLL_MS);
   },
-  async refresh(){
-    if(document.hidden || !$("#login").hidden) return;
-    try{ await Promise.all([this.loadMenu(true), this.loadOpenOrders(), ...[...watched].map(k=>this.loadDay(k))]); setOnline(true) }catch(e){ if(e.code!==401) setOnline(false) }
+  async refresh(manual){
+    if(document.hidden || !$("#login").hidden || syncing) return;
+    try{
+      await this.syncAll(dayKey(),false);
+      const extraDays=[...watched].filter(k=>k!==dayKey());
+      if(extraDays.length) await Promise.all(extraDays.map(k=>this.loadDay(k)));
+      setOnline(true);
+      if(manual) toast("Synced");
+    }catch(e){ if(e.code!==401) setOnline(false) }
+  },
+  async syncAll(k,initial){
+    syncing=true;
+    try{
+      const j=await api("/api/sync/"+k);
+      lastSyncTs=Date.now();
+      await this.applyMenu(j.items);
+      this.applyOpenOrders(j.openOrders||[],initial);
+      this.applyDay(k,j.orders||[]);
+    }finally{ syncing=false }
+  },
+  async applyMenu(items){
+    const isLegacy=Array.isArray(items) && items.some(i=>i.name==="Monster Milkshake"||i.name==="Combo 1") && !items.some(i=>i.name==="Classic Cheese Margherita");
+    if(items===null || isLegacy){ menu=defaultMenu(); menuLoaded=true; await this.saveMenu(); }
+    else{
+      const changed=JSON.stringify(items)!==JSON.stringify(menu);
+      menu=items; menuLoaded=true;
+      if(changed && !(manage && document.activeElement && document.activeElement.closest(".edit-row"))){ renderCats(); renderMenu(); renderBill() }
+    }
   },
   async loadMenu(quiet){
     const j=await api("/api/menu");
-    const isLegacy=Array.isArray(j.items) && j.items.some(i=>i.name==="Monster Milkshake"||i.name==="Combo 1") && !j.items.some(i=>i.name==="Classic Cheese Margherita");
-    if(j.items===null || isLegacy){ menu=defaultMenu(); menuLoaded=true; await this.saveMenu(); }
-    else{
-      const changed=JSON.stringify(j.items)!==JSON.stringify(menu);
-      menu=j.items; menuLoaded=true;
-      if(changed && !(quiet && manage && document.activeElement && document.activeElement.closest(".edit-row"))){ renderCats(); renderMenu(); renderBill() }
-    }
+    await this.applyMenu(j.items);
   },
   async saveMenu(){
     renderCats(); renderMenu();
     try{ const j=await api("/api/menu",{method:"PUT",body:{items:menu}}); menu=j.items; setOnline(true) }
     catch(e){ if(e.code!==401) toast("Couldn't save the menu. Check the connection and try again.") }
   },
-  async loadOpenOrders(initial){
-    const j=await api("/api/orders/open");
-    const changed=JSON.stringify(j.orders)!==JSON.stringify(openOrders);
-    openOrders=j.orders||[];
+  applyOpenOrders(list,initial){
+    const changed=JSON.stringify(list)!==JSON.stringify(openOrders);
+    openOrders=list||[];
     if(activeOrderId){
       const cur=activeOrder();
       if(!cur){
@@ -519,13 +547,20 @@ const store={
     }
     if(changed || initial){ renderTables(); renderBill(); renderMenu() }
   },
-  watchDay(k){ if(!watched.has(k)){ watched.add(k); this.loadDay(k).catch(()=>{}) } },
-  async loadDay(k){
-    const j=await api("/api/days/"+k);
-    const next={orders:Object.fromEntries(j.orders.map(o=>[o.id,o]))};
+  async loadOpenOrders(initial){
+    const j=await api("/api/orders/open");
+    this.applyOpenOrders(j.orders||[],initial);
+  },
+  watchDay(k){ if(!watched.has(k)){ watched.add(k); if(lastSyncTs) this.loadDay(k).catch(()=>{}) } },
+  applyDay(k,orders){
+    const next={orders:Object.fromEntries(orders.map(o=>[o.id,o]))};
     const changed=JSON.stringify(next)!==JSON.stringify(days[k]);
     days[k]=next; if(changed) onDayChange(k);
     return next;
+  },
+  async loadDay(k){
+    const j=await api("/api/days/"+k);
+    return this.applyDay(k,j.orders||[]);
   },
   async fetchDay(k){ if(days[k]) return days[k]; try{ return await this.loadDay(k) }catch(e){ return {orders:{}} } },
   async createOrder(o){
@@ -771,6 +806,12 @@ function renderBill(){
     $("#billNote").textContent="Select a table above to keep an order open across rounds, or save directly for Takeaway/Delivery.";
   }
 
+  const lb=$("#lastBillBar");
+  if(lastPaidOrder && !cart.length && !activeOrderId){
+    lb.hidden=false;
+    lb.innerHTML=`<span style="font-size:14px"><b>Bill #${billLabel(lastPaidOrder)}</b> · ${money(lastPaidOrder.total)}</span><button type="button" class="btn primary sm" id="lastWaBtn">📲 Send on WhatsApp</button>`;
+  }else lb.hidden=true;
+
   $("#billbar").hidden=!cart.length||tab!=="billing";
   $("#billbarText").textContent=`${activeTable?activeTable+" · ":"View bill · "}${t.items} item${t.items===1?"":"s"}`; $("#billbarTotal").textContent=money(t.total);
 }
@@ -793,11 +834,29 @@ function buildOrderPayload(){
     gstRate:rate,gst:t.gst,round:t.round,total:t.total
   };
 }
-function waNote(o){
-  if(!o.wa) return "";
-  if(o.wa.status==="sent") return " · WhatsApp sent";
-  if(o.wa.status==="failed") return " · WhatsApp failed";
-  return "";
+function toWaDigits(p){
+  const d=String(p||"").replace(/\D/g,"");
+  if(d.length===10) return "91"+d;
+  if(d.length===11&&d.startsWith("0")) return "91"+d.slice(1);
+  return (d.length>=11&&d.length<=15)?d:"";
+}
+function waMessage(o){
+  return [
+    `Thank you for visiting *A2Z Café*! 🙏`,
+    ``,
+    receiptText(o),
+    ``,
+    `WhatsApp / Order support: 9422922091`
+  ].join("\n");
+}
+function waUrl(o){
+  const to=toWaDigits(o.phone);
+  return `https://wa.me/${to}?text=${encodeURIComponent(waMessage(o))}`;
+}
+function openWhatsApp(o){
+  const to=toWaDigits(o.phone);
+  if(!to){ toast("No valid mobile number on this bill."); return }
+  window.open(waUrl(o),"_blank","noopener");
 }
 async function updateOpenOrder({checkout=false,withReceipt=false,quiet=false}={}){
   if(!activeOrderId||!cart.length||saving) return false;
@@ -807,8 +866,9 @@ async function updateOpenOrder({checkout=false,withReceipt=false,quiet=false}={}
   try{
     const saved=await store.updateOrder(activeOrderId,patch);
     if(checkout){
+      lastPaidOrder=saved;
       resetBillForm(""); renderTables(); renderBill(); renderMenu();
-      toast(`Bill ${billLabel(saved)} checked out · ${money(saved.total)}${waNote(saved)}`);
+      toast(`Bill ${billLabel(saved)} checked out · ${money(saved.total)}`);
       if(withReceipt){ if(prn.auto) printOrder(saved); else showReceipt(saved) }
     }else{
       loadOrderIntoForm(saved); renderTables(); renderBill(); renderMenu();
@@ -835,8 +895,9 @@ async function saveOrder({status="paid",withReceipt=false}={}){
       loadOrderIntoForm(o); renderTables(); renderBill(); renderMenu();
       toast(`Table ${o.table} started · #${billLabel(o)}`);
     }else{
+      lastPaidOrder=o;
       resetBillForm(""); renderTables(); renderBill(); renderMenu();
-      toast(`Bill ${billLabel(o)} saved · ${money(o.total)}${waNote(o)}`);
+      toast(`Bill ${billLabel(o)} saved · ${money(o.total)}`);
       if(withReceipt){ if(prn.auto) printOrder(o); else showReceipt(o) }
     }
   }catch(e){
@@ -1052,29 +1113,17 @@ async function copyText(t){
 }
 function showReceipt(o){
   const txt=receiptText(o);
-  const waBadge=o.wa?(o.wa.status==="sent"?`<p class="pstatus ok" style="margin:0">● WhatsApp bill sent to ${esc(o.wa.to||o.phone)}</p>`:`<p class="pstatus bad" style="margin:0">● WhatsApp failed: ${esc(o.wa.error||"Error")}</p>`):"";
+  const canWa=!!toWaDigits(o.phone)&&o.status==="paid";
   $("#modalRoot").innerHTML=`<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-label="Receipt">
     <h3>Bill ${billLabel(o)} · ${money(o.total)}</h3>
-    ${waBadge}
     <pre>${esc(txt)}</pre>
-    <div class="row"><button class="btn yellow" id="mPrint">🖨 Print</button><button class="btn" id="mPdf">PDF</button><button class="btn" id="mCopy">Copy text</button>${waConfigured&&o.status==="paid"?`<button class="btn primary" id="mWa">${o.wa&&o.wa.status==="sent"?"Resend WhatsApp":"Send WhatsApp"}</button>`:""}</div>
+    <div class="row"><button class="btn yellow" id="mPrint">🖨 Print</button><button class="btn" id="mPdf">PDF</button><button class="btn" id="mCopy">Copy text</button>${canWa?`<button class="btn primary" id="mWa">📲 WhatsApp</button>`:""}</div>
     <p class="note">Change printer, paper size or auto-print from 🖨 in the top bar.</p>
     <button class="btn" id="mClose">Close</button></div></div>`;
   $("#mPrint").onclick=()=>printOrder(o);
   $("#mPdf").onclick=()=>saveFile(`A2Z-bill-${billLabel(o)}.pdf`,receiptPDF(o));
   $("#mCopy").onclick=()=>copyText(txt);
-  if($("#mWa")) $("#mWa").onclick=async()=>{
-    const btn=$("#mWa"); btn.disabled=true; btn.textContent="Sending…";
-    try{
-      const j=await api(`/api/orders/${o.id}/whatsapp`,{method:"POST"});
-      const k=j.order.day; days[k]=days[k]||{orders:{}}; days[k]={orders:{...days[k].orders,[j.order.id]:j.order}}; onDayChange(k);
-      toast("WhatsApp bill sent"); showReceipt(j.order);
-    }catch(err){
-      if(err.data&&err.data.order){ const u=err.data.order, k=u.day; days[k]=days[k]||{orders:{}}; days[k]={orders:{...days[k].orders,[u.id]:u}}; onDayChange(k); showReceipt(u) }
-      toast(err.message||"Couldn't send WhatsApp bill.");
-      if(btn.isConnected){ btn.disabled=false; btn.textContent="Retry WhatsApp" }
-    }
-  };
+  if($("#mWa")) $("#mWa").onclick=()=>openWhatsApp(o);
   $("#mClose").onclick=closeModal; $("#mbg").onclick=e=>{if(e.target.id==="mbg")closeModal()};
 }
 function closeModal(){ $("#modalRoot").innerHTML="" }
@@ -1097,9 +1146,9 @@ function renderHistory(){
       <td>${esc(o.customer||"Walk-in")}${o.phone?`<div class="items-sm">${esc(o.phone)}</div>`:""}</td>
       <td>${o.lines.reduce((s,l)=>s+l.qty,0)} items<div class="items-sm">${esc(o.lines.map(l=>l.qty+"× "+l.name).join(", "))}</div></td>
       <td>${esc(o.type)}${o.table?` <span class="pill">${esc(o.table)}</span>`:""}</td>
-      <td>${o.status==="void"?`<span class="pill void">Void</span>`:(o.status==="open"?`<span class="pill open">Open</span>`:`<span class="pill ${o.pay.toLowerCase()}">${esc(o.pay)}</span>`)}${o.wa&&o.wa.status==="sent"?` <span class="pill cash" title="WhatsApp bill sent">WA ✓</span>`:(o.wa&&o.wa.status==="failed"?` <span class="pill void" title="${esc(o.wa.error||"Failed")}">WA !</span>`:"")}</td>
+      <td>${o.status==="void"?`<span class="pill void">Void</span>`:(o.status==="open"?`<span class="pill open">Open</span>`:`<span class="pill ${o.pay.toLowerCase()}">${esc(o.pay)}</span>`)}</td>
       <td class="num">${money(o.total)}</td>
-      <td class="act">${o.status==="open"?`<button class="btn primary sm" data-a="resume">Open</button>`:`<button class="btn sm" data-a="view">Receipt</button>`}<button class="btn sm ${o.status==="void"?"":"danger"}" data-a="void">${o.status==="void"?"Restore":"Void"}</button></td>
+      <td class="act">${o.status==="open"?`<button class="btn primary sm" data-a="resume">Open</button>`:`<button class="btn sm" data-a="view">Receipt</button>${o.status==="paid"&&toWaDigits(o.phone)?`<button class="btn primary sm" data-a="wa" title="Send bill on WhatsApp">📲 WA</button>`:""}`}<button class="btn sm ${o.status==="void"?"":"danger"}" data-a="void">${o.status==="void"?"Restore":"Void"}</button></td>
     </tr>`).join("")}</tbody></table></div>
     <p class="note" style="margin-top:8px">Open and voided bills stay in history but are left out of the day's paid totals.</p>`;
 }
@@ -1221,10 +1270,13 @@ wireDaybar("summary",()=>sumDay,k=>{sumDay=k;store.watchDay(k);renderSummary()})
 $("#histSearch").addEventListener("input",renderHistory);
 $("#histPay").addEventListener("change",renderHistory);
 
+$("#syncStatus").addEventListener("click",()=>{ lastActivity=Date.now(); store.refresh(true) });
+$("#lastBillBar").addEventListener("click",e=>{ if(e.target.closest("#lastWaBtn")&&lastPaidOrder) openWhatsApp(lastPaidOrder) });
 $("#histBody").addEventListener("click",async e=>{
   const b=e.target.closest("[data-a]"); if(!b) return;
   const o=findOrder(histDay,b.closest("tr").dataset.id); if(!o) return;
   if(b.dataset.a==="view") return showReceipt(o);
+  if(b.dataset.a==="wa") return openWhatsApp(o);
   if(b.dataset.a==="resume"){
     if(!openOrders.some(x=>x.id===o.id)) openOrders=[...openOrders,o];
     setTab("billing");
