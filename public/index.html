@@ -100,8 +100,10 @@ section.cat h2{font:800 26px/1 var(--display);margin:0 0 8px;color:var(--green);
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
 @media (max-width:520px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0;text-align:left;display:flex;flex-direction:column;position:relative;overflow:hidden}
-.item .art{height:96px;display:flex;align-items:center;justify-content:center;background:var(--tile,#fdf1d6)}
+.item .art{height:112px;display:flex;align-items:center;justify-content:center;background:var(--tile,#fdf1d6);overflow:hidden}
 .item .art svg{height:72px;width:72px}
+.item .art img,.edit-row .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.item .art img.portrait,.edit-row .thumb img.portrait{object-fit:contain;background:#fff9ee;padding:3px}
 .item .body{padding:8px 12px 10px;display:flex;flex-direction:column;gap:2px;flex:1}
 .item:hover{border-color:var(--green)}
 .item:active{transform:scale(.98)}
@@ -115,7 +117,7 @@ section.cat h2{font:800 26px/1 var(--display);margin:0 0 8px;color:var(--green);
 .edit-row input{width:100%;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--sunk)}
 .edit-row .desc-in{grid-column:1 / 3;font-size:14px}
 .edit-row{grid-template-columns:64px minmax(0,1fr) 84px auto!important}
-.edit-row .thumb{grid-row:span 2;width:64px;height:64px;border-radius:8px;background:var(--tile,#fdf1d6);display:flex;align-items:center;justify-content:center}
+.edit-row .thumb{grid-row:span 2;width:64px;height:64px;border-radius:8px;background:var(--tile,#fdf1d6);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .edit-row .thumb svg{width:46px;height:46px}
 .edit-row .desc-in{grid-column:2 / 4!important}
 .add-box{background:var(--green-soft);border:1px dashed var(--green);border-radius:10px;padding:12px;margin-bottom:16px}
@@ -126,8 +128,17 @@ label.f input,label.f select{padding:9px 10px;font-size:16px;border:1px solid va
 
 aside.bill{font-size:17px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;align-self:start;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;gap:12px}
 @media (max-width:920px){aside.bill{position:static}}
-.bill-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.bill-head h2{margin:0;font:800 28px var(--display)}
+.tables-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tables-bar .tlabel{font:800 13px var(--body);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-right:4px}
+.tchip{border:1px solid var(--line);background:var(--sunk);border-radius:9px;padding:6px 11px;font-size:14px;font-weight:800;display:inline-flex;align-items:center;gap:6px;transition:border-color .15s,background .15s}
+.tchip:hover{border-color:var(--green)}
+.tchip.busy{background:var(--yellow);border-color:#d4a60a;color:var(--yellow-ink)}
+.tchip.sel{background:var(--green);border-color:var(--green);color:var(--green-ink);box-shadow:0 0 0 2px var(--yellow)}
+.tchip .tamt{font:700 12px var(--mono);opacity:.9}
+.tchip.add{border-style:dashed;background:transparent}
+.bill-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.bill-head h2{margin:0;font:800 28px/1.1 var(--display)}
+.bill-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:13px;color:var(--muted)}
 .mono{font-family:var(--mono)}
 .muted{color:var(--muted)}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -168,6 +179,7 @@ table.orders .num{text-align:right;font-family:var(--mono);font-variant-numeric:
 .pill{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;background:var(--sunk);border:1px solid var(--line);text-decoration:none}
 .pill.cash{background:var(--green-soft);border-color:var(--green);color:var(--green)}
 .pill.upi{color:var(--blue);border-color:var(--blue)}
+.pill.open{background:var(--yellow);border-color:#d4a60a;color:var(--yellow-ink)}
 .pill.void{background:var(--red-soft);border-color:var(--red);color:var(--red)}
 .items-sm{font-size:14px;color:var(--muted);margin-top:2px}
 td.act{white-space:nowrap}
@@ -249,6 +261,7 @@ td.act .btn{margin-left:4px}
 
   <!-- BILLING -->
   <div class="view" id="view-billing">
+    <div class="tables-bar" id="tablesBar" aria-label="Tables"></div>
     <div class="billing">
       <div style="min-width:0">
         <div class="toolbar">
@@ -269,7 +282,7 @@ td.act .btn{margin-left:4px}
           </form>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
             <span class="note">Edits save as soon as you leave the field. Old bills keep the price they were billed at.</span>
-            <button class="btn danger sm" id="resetMenu" type="button" style="margin-left:auto">Reset to poster menu</button>
+            <button class="btn danger sm" id="resetMenu" type="button" style="margin-left:auto">Reset to A2Z Café menu</button>
           </div>
         </div>
 
@@ -278,8 +291,11 @@ td.act .btn{margin-left:4px}
 
       <aside class="bill" aria-label="Current bill">
         <div class="bill-head">
-          <h2>New Bill</h2>
-          <span class="mono muted" id="billNo">#1</span>
+          <div>
+            <h2 id="billTitle">New Bill</h2>
+            <div class="bill-meta" id="billMeta"></div>
+          </div>
+          <span class="mono muted" id="billNo">#141226-001</span>
         </div>
         <div class="fields">
           <label class="f">Customer<input id="custName" placeholder="Walk-in"></label>
@@ -293,12 +309,8 @@ td.act .btn{margin-left:4px}
           <label class="f">GST<select id="gst"><option value="0">No GST</option><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option></select></label>
         </div>
         <div class="totals" id="totals"></div>
-        <div class="bill-actions">
-          <button class="btn yellow wide" id="saveReceipt">Save &amp; print bill</button>
-          <button class="btn primary" id="saveOnly">Save order</button>
-          <button class="btn danger" id="clearBill">Clear</button>
-        </div>
-        <p class="note">Tap menu items to add them. Every saved bill goes into Orders and the Day summary. Bill number is given when you save.</p>
+        <div class="bill-actions" id="billActions"></div>
+        <p class="note" id="billNote">Pick a table above to keep an order open across rounds, or save directly for Takeaway/Delivery.</p>
       </aside>
     </div>
   </div>
@@ -349,15 +361,56 @@ td.act .btn{margin-left:4px}
 <script>
 const SHOP={name:"A2Z FOOD CORNER",tagline:"Pure Veg | Delicious | Fresh | Hygienic",address:"Sai Mandir Chowk, Yavatmal Road, Wani"};
 const DEFAULT_MENU=[
- ["Pizza",[["Margherita",119],["Corn Cheese",149],["Deluxe Veggies",179],["Tandoori Paneer",199],["Garlic Bread",89]]],
- ["Burger",[["Veg Cheese",59],["Crunchy",79],["Mexican/Paneer Tikka",99],["Maharaja",149]]],
- ["Sandwich",[["Bombay Masala/Ribbon",69],["Veg Cheese Grilled",89],["Coleslaw/Choco Cheese",99],["Jungle/Panini/Special Loaded",129]]],
- ["Pasta",[["Alfredo Pasta",149],["Pesto Spaghetti Pasta",159],["Indian Fusion Pasta",139]]],
- ["Nachos",[["Nachos with Salsa",99],["Mexican Loaded Nachos with Dip",149]]],
- ["French Fries",[["Salted Fries",69],["Peri Peri Fries",89],["Cheese Loaded Fries",129]]],
- ["Milkshake",[["Monster Milkshake",129],["Kitkat Milkshake",119],["Oreo Milkshake",109],["Chocolate Thick Shake",109],["Pan Masala Milkshake",119]]],
- ["Cold Coffee",[["Classic Cold Coffee",79],["Caramel Frappuccino",119],["Thikk Cold Coffee",99],["A2Z Special Cold Coffee",139]]],
- ["Combos",[["Combo 1",199,"Margherita Pizza + French Fries + Cold Coffee"],["Combo 2",169,"Veg Cheese Burger + French Fries + Cold Drink"],["Combo 3",159,"Grilled Sandwich + French Fries + Cold Coffee"],["Combo 4",189,"Alfredo Pasta + Garlic Bread + Cold Drink"],["Combo 5",229,"Nachos with Salsa + Veg Burger + Cold Drink"]]]
+ ["Thick Shakes",[
+  ["Creamy Cold Coffee",99,"","img/s1.jpg"],
+  ["Thick Chocolate Shake",110,"","img/s2.jpg"],
+  ["KitKat Thick Shake",129,"","img/s3.jpg"],
+  ["Oreo Thick Shake",129,"","img/s4.jpg"]
+ ]],
+ ["Coolers & Mocktails",[
+  ["Fresh Lime Soda",49,"","img/c_moj.jpg"],
+  ["Blue Lagoon",69,"","img/c_blue.jpg"],
+  ["Masala Thumps Up",59,"",""],
+  ["Masala Coke",59,"",""],
+  ["Masala Sprite",59,"",""],
+  ["Chilli Guava",79,"","img/c_guav.jpg"],
+  ["Vargin Mojito",69,"","img/c_moj.jpg"]
+ ]],
+ ["French Fries",[
+  ["French Fries",79,"","img/f1.jpg"],
+  ["Peri Peri French Fries",99,"","img/f2.jpg"],
+  ["Cheesy French Fries",119,"","img/f3.jpg"]
+ ]],
+ ["Nachos",[
+  ["Nachos With Salsa Dip",119,"","img/n1.jpg"],
+  ["Cheesy Nachos",149,"","img/n2.jpg"]
+ ]],
+ ["Garlic Bread",[
+  ["Plain Garlic Bread",79,"","img/g1.jpg"],
+  ["Cheese Garlic Bread",109,"","img/g2.jpg"],
+  ["Cheese Corn Garlic Bread",119,"","img/g3.jpg"],
+  ["Double Cheese Garlic Bread",139,"","img/g4.jpg"]
+ ]],
+ ["Gourmet Pizzas",[
+  ["Classic Cheese Margherita",129,"House-made tomato sauce, mozzarella, oregano, Italian herbs.","img/p1.jpg"],
+  ["Four Cheese Pizza",149,"Mozzarella, cheddar, processed cheese, creamy cheese, house sauce, oregano.","img/p2.jpg"],
+  ["Bomb Cheesy Overload Garlic",179,"Garlic butter, roasted garlic, mozzarella, processed cheese, creamy cheese, house sauce.","img/p3.jpg"],
+  ["Golden Cheese & Corn",139,"Sweet corn, mozzarella, oregano and house-made pizza sauce.","img/p4.jpg"],
+  ["Fresh Veggie Delight",149,"Onion, green capsicum, red paprika, sweet corn, olives, mozzarella and house sauce.","img/p5.jpg"],
+  ["Farmhouse Special",159,"Onion, capsicum, tomato, mushroom, mozzarella, house sauce and Italian herbs.","img/p6.jpg"],
+  ["Indi Tandoori Paneer",169,"Tandoori paneer, onion, capsicum, red paprika, mozzarella, smoky tandoori sauce, mint mayo.","img/p7.jpg"],
+  ["Peppy Masala Paneer",169,"Masala paneer, onion, capsicum, red paprika, mozzarella, spicy tomato sauce, desi masala.","img/p8.jpg"],
+  ["Achari Paneer 2 Pyaza",169,"Achari sauce, onion two ways, capsicum, paneer, mozzarella and tangy pickle masala.","img/p9.jpg"],
+  ["Choice of 6 Toppings",169,"Pick any six: onion, capsicum, tomato, corn, mushroom, paneer, olives, jalapeños or paprika.","img/p10.jpg"],
+  ["Veggie Overload Supreme",179,"Onion, green/yellow/red capsicum, corn, mushroom, olives, paprika, mozzarella, house sauce.","img/p11.jpg"],
+  ["Mexican Chilli Fiesta",159,"Onion, capsicum, corn, jalapeños, olives, paprika, mozzarella, Mexican sauce, chilli flakes.","img/p12.jpg"]
+ ]],
+ ["Add-ons",[
+  ["Thin Crust",0,"Available at no extra charge",""],
+  ["Extra Cheese",30,"Pizza / snack add-on",""],
+  ["Extra Veg",20,"Veg topping add-on",""],
+  ["Extra Paneer",30,"Paneer topping add-on",""]
+ ]]
 ];
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -369,23 +422,51 @@ const dayKey=(d=new Date())=>d.toLocaleDateString("en-CA");
 const shiftDay=(k,n)=>{const d=new Date(k+"T12:00:00");d.setDate(d.getDate()+n);return dayKey(d)};
 const prettyDay=k=>new Date(k+"T12:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
 const timeOf=ts=>new Date(ts).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"});
-const billLabel=o=>`${o.day.slice(2).replace(/-/g,"")}-${String(o.no).padStart(3,"0")}`;
+const billLabel=o=>{const [y,m,d]=String(o.day||dayKey()).split("-");return `${d}${m}${y.slice(2)}-${String(o.no).padStart(3,"0")}`};
 function ls(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),1900)}
-function defaultMenu(){const a=[];DEFAULT_MENU.forEach(([c,l])=>l.forEach(([n,p,d])=>a.push({id:uid()+a.length,cat:c,name:n,price:p,desc:d||""})));return a}
+function defaultMenu(){const a=[];DEFAULT_MENU.forEach(([c,l])=>l.forEach(([n,p,d,img])=>a.push({id:uid()+a.length,cat:c,name:n,price:p,desc:d||"",img:img||""})));return a}
 
 /* ---------------- Storage: talks to our server ---------------- */
+const PRESET_TABLES=["T1","T2","T3","T4","T5","T6","T7","T8","T9","T10"];
 let menu=[], menuLoaded=false;
 const days={};            // dayKey -> {orders:{id:order}}
 const watched=new Set();
-let cart=ls("a2z_cart")||[];
+let openOrders=[];
+const savedState=ls("a2z_bill_state");
+let cart=(savedState&&Array.isArray(savedState.cart))?savedState.cart:(ls("a2z_cart")||[]);
+let activeTable=(savedState&&savedState.table)||"";
+let activeOrderId=(savedState&&savedState.orderId)||"";
+let billDirty=!!(savedState&&savedState.dirty);
+if(savedState){
+  if(savedState.customer) $("#custName").value=savedState.customer;
+  if(savedState.phone) $("#custPhone").value=savedState.phone;
+  if(savedState.type) $("#orderType").value=savedState.type;
+  if(savedState.pay) $("#payMode").value=savedState.pay;
+  if(savedState.discVal!==undefined) $("#discVal").value=savedState.discVal;
+  if(savedState.discType) $("#discType").value=savedState.discType;
+  if(savedState.gst!==undefined) $("#gst").value=savedState.gst;
+}
+
+const normTable=t=>{const s=String(t||"").trim();return /^\d+$/.test(s)?"T"+s:s.slice(0,20)};
+const findOpenForTable=t=>{const k=String(t||"").trim().toUpperCase();return k?openOrders.find(o=>String(o.table||"").trim().toUpperCase()===k)||null:null};
+const activeOrder=()=>activeOrderId?openOrders.find(o=>o.id===activeOrderId)||null:null;
+function persistBillState(){
+  ls("a2z_cart",cart);
+  ls("a2z_bill_state",{
+    table:activeTable,orderId:activeOrderId,dirty:billDirty,cart,
+    customer:$("#custName").value,phone:$("#custPhone").value,
+    type:$("#orderType").value,pay:$("#payMode").value,
+    discVal:$("#discVal").value,discType:$("#discType").value,gst:$("#gst").value
+  });
+}
 
 async function api(path,opts={}){
   const url="/api/index?route="+encodeURIComponent(path.replace(/^\/api\//,""));
   const r=await fetch(url,{method:opts.method||"GET",headers:opts.body?{"Content-Type":"application/json"}:{},body:opts.body?JSON.stringify(opts.body):undefined,credentials:"same-origin"});
   if(r.status===401 && !path.endsWith("/login")){ showLogin(); throw {code:401} }
   const j=await r.json().catch(()=>({}));
-  if(!r.ok) throw {code:r.status,message:j.error||"Request failed"};
+  if(!r.ok) throw {code:r.status,message:j.error||"Request failed",data:j};
   return j;
 }
 function setOnline(ok){ $("#syncStatus").textContent=ok?"● Synced":"● Offline"; $("#localBanner").hidden=ok }
@@ -394,17 +475,18 @@ const store={
   async init(){
     try{ await api("/api/session") }catch(e){ if(e.code===401) return; setOnline(false); setTimeout(()=>store.init(),5000); return }
     hideLogin(); setOnline(true);
-    await this.loadMenu();
+    await Promise.all([this.loadMenu(), this.loadOpenOrders(true)]);
     this.watchDay(dayKey());
     if(!store.timer) store.timer=setInterval(()=>store.refresh(),15000);
   },
   async refresh(){
     if(document.hidden || !$("#login").hidden) return;
-    try{ await this.loadMenu(true); await Promise.all([...watched].map(k=>this.loadDay(k))); setOnline(true) }catch(e){ if(e.code!==401) setOnline(false) }
+    try{ await Promise.all([this.loadMenu(true), this.loadOpenOrders(), ...[...watched].map(k=>this.loadDay(k))]); setOnline(true) }catch(e){ if(e.code!==401) setOnline(false) }
   },
   async loadMenu(quiet){
     const j=await api("/api/menu");
-    if(j.items===null){ menu=defaultMenu(); menuLoaded=true; await this.saveMenu(); }
+    const isLegacy=Array.isArray(j.items) && j.items.some(i=>i.name==="Monster Milkshake"||i.name==="Combo 1") && !j.items.some(i=>i.name==="Classic Cheese Margherita");
+    if(j.items===null || isLegacy){ menu=defaultMenu(); menuLoaded=true; await this.saveMenu(); }
     else{
       const changed=JSON.stringify(j.items)!==JSON.stringify(menu);
       menu=j.items; menuLoaded=true;
@@ -415,6 +497,21 @@ const store={
     renderCats(); renderMenu();
     try{ const j=await api("/api/menu",{method:"PUT",body:{items:menu}}); menu=j.items; setOnline(true) }
     catch(e){ if(e.code!==401) toast("Couldn't save the menu. Check the connection and try again.") }
+  },
+  async loadOpenOrders(initial){
+    const j=await api("/api/orders/open");
+    const changed=JSON.stringify(j.orders)!==JSON.stringify(openOrders);
+    openOrders=j.orders||[];
+    if(activeOrderId){
+      const cur=activeOrder();
+      if(!cur){
+        if(!billDirty){ resetBillForm(""); if(!initial) toast("This table order was closed on another device.") }
+        else{ activeOrderId=""; persistBillState(); if(!initial) toast("Notice: this table order was closed on another device.") }
+      }else if(!billDirty && (changed || initial)){
+        loadOrderIntoForm(cur);
+      }
+    }
+    if(changed || initial){ renderTables(); renderBill(); renderMenu() }
   },
   watchDay(k){ if(!watched.has(k)){ watched.add(k); this.loadDay(k).catch(()=>{}) } },
   async loadDay(k){
@@ -427,12 +524,23 @@ const store={
   async fetchDay(k){ if(days[k]) return days[k]; try{ return await this.loadDay(k) }catch(e){ return {orders:{}} } },
   async createOrder(o){
     const j=await api("/api/orders",{method:"POST",body:o});
-    const k=j.order.day; days[k]=days[k]||{orders:{}}; days[k]={orders:{...days[k].orders,[j.order.id]:j.order}}; onDayChange(k);
-    return j.order;
+    const saved=j.order, k=saved.day;
+    days[k]=days[k]||{orders:{}}; days[k]={orders:{...days[k].orders,[saved.id]:saved}};
+    if(saved.status==="open") openOrders=[...openOrders.filter(x=>x.id!==saved.id),saved];
+    onDayChange(k); renderTables();
+    return saved;
+  },
+  async updateOrder(id,patch){
+    const j=await api("/api/orders/"+id,{method:"PATCH",body:patch});
+    const saved=j.order, k=saved.day;
+    days[k]=days[k]||{orders:{}}; days[k]={orders:{...days[k].orders,[saved.id]:saved}};
+    if(saved.status==="open") openOrders=openOrders.some(x=>x.id===saved.id)?openOrders.map(x=>x.id===saved.id?saved:x):[...openOrders,saved];
+    else openOrders=openOrders.filter(x=>x.id!==saved.id);
+    onDayChange(k); renderTables();
+    return saved;
   },
   async setStatus(o,status){
-    const j=await api("/api/orders/"+o.id,{method:"PATCH",body:{status}});
-    const k=j.order.day; days[k]={orders:{...(days[k]||{orders:{}}).orders,[j.order.id]:j.order}}; onDayChange(k);
+    return this.updateOrder(o.id,{status});
   }
 };
 function showLogin(){ $("#login").hidden=false; setTimeout(()=>$("#pin").focus(),50) }
@@ -461,16 +569,112 @@ const ART={
  fries:['#fde3dc',`<path d="M22 14v20M27 10v24M32 13v21M37 9v25M42 14v20" stroke="#f6c33a" stroke-width="5" stroke-linecap="round"/><path d="M15 30h34l-4 26H19Z" fill="#d93b30"/><path d="M15 30q17 8 34 0" fill="#b72f26"/><circle cx="32" cy="43" r="4" fill="#f6c33a"/>`],
  shake:['#f3e3ef',`<path d="M40 4l-6 20" stroke="#e05f8f" stroke-width="3.5" stroke-linecap="round"/><path d="M18 20q-2-9 8-9 3-6 10-3 9-1 9 7 4 5-2 5H20Z" fill="#fff8f2" stroke="#ead6c8" stroke-width="1.5"/><circle cx="34" cy="9" r="3.5" fill="#d9412e"/><path d="M18 22h28l-4 34H22Z" fill="#8b4a2b"/><path d="M19 28h26" stroke="#5c2f18" stroke-width="2"/><path d="M23 34l3 16" stroke="#a96a46" stroke-width="2.5" stroke-linecap="round"/>`],
  coffee:['#efe3d6',`<path d="M38 4l-4 18" stroke="#2d2a26" stroke-width="3" stroke-linecap="round"/><path d="M17 18h30l-4 38H21Z" fill="#c9a27a"/><path d="M18 26h28l-3 30H21Z" fill="#7a4b2a"/><rect x="24" y="30" width="7" height="7" rx="1.5" fill="#e9f4fb" opacity=".85"/><rect x="33" y="35" width="7" height="7" rx="1.5" fill="#e9f4fb" opacity=".85"/><path d="M15 16h34v4H15Z" fill="#fff8f2"/>`],
+ cooler:['#e3f4ec',`<path d="M39 5l-5 19" stroke="#2f8f4e" stroke-width="3" stroke-linecap="round"/><path d="M19 18h26l-3 38H22Z" fill="#d9f2e6" stroke="#7dc49d" stroke-width="2"/><path d="M20 26h24l-2.5 29H22.5Z" fill="#4aa96c"/><circle cx="28" cy="34" r="3" fill="#fff" opacity=".6"/><circle cx="36" cy="42" r="2.5" fill="#fff" opacity=".6"/><circle cx="43" cy="18" r="6" fill="#9de063" stroke="#52a432" stroke-width="1.5"/>`],
+ cola:['#efe4dc',`<path d="M38 5l-4 17" stroke="#c2372c" stroke-width="3" stroke-linecap="round"/><path d="M20 17h24l-3 39H23Z" fill="#4e2618"/><path d="M21 22h22l-2 32H23Z" fill="#2c120a"/><rect x="26" y="25" width="6" height="6" rx="1.5" fill="#e8d6cb" opacity=".5"/><circle cx="36" cy="38" r="2" fill="#e8d6cb" opacity=".5"/><circle cx="42" cy="18" r="5" fill="#c7e86b"/>`],
+ addon:['#e9f3e4',`<circle cx="32" cy="32" r="20" fill="#fff" stroke="#4a8c44" stroke-width="3"/><path d="M32 22v20M22 32h20" stroke="#4a8c44" stroke-width="4" stroke-linecap="round"/>`],
  combo:['#e1f0dc',`<path d="M4 54h56" stroke="#9cbf94" stroke-width="3" stroke-linecap="round"/><path d="M6 34q0-12 13-12t13 12Z" fill="#e39a3b"/><path d="M6 35h26v3H6Z" fill="#4caf50"/><rect x="6" y="38" width="26" height="5" rx="2.5" fill="#6b3a1f"/><path d="M7 44h24q0 6-6 6H13q-6 0-6-6Z" fill="#e39a3b"/><path d="M38 12v14M42 10v16M46 13v13" stroke="#f6c33a" stroke-width="3.5" stroke-linecap="round"/><path d="M35 24h14l-2 26H37Z" fill="#d93b30"/><path d="M52 6l-2 10" stroke="#2d2a26" stroke-width="2" stroke-linecap="round"/><path d="M50 16h10l-2 34h-6Z" fill="#5a3320"/>`],
  other:['#e7eef7',`<circle cx="32" cy="34" r="20" fill="#fff" stroke="#c9d5e3" stroke-width="3"/><circle cx="32" cy="34" r="12" fill="#f1f5fa"/><path d="M8 14v14M5 14v8q0 4 3 4t3-4v-8M56 14q-5 2-5 10t5 6v20" stroke="#8aa0b8" stroke-width="2.5" fill="none" stroke-linecap="round"/>`]
 };
-const ART_KEYS=[["garlic","garlic"],["pizza","pizza"],["burger","burger"],["sandwich","sandwich"],["pasta","pasta"],["spaghetti","pasta"],["nacho","nachos"],["fries","fries"],["fry","fries"],["coffee","coffee"],["frappuccino","coffee"],["shake","shake"],["combo","combos"]];
+const ART_KEYS=[["garlic","garlic"],["pizza","pizza"],["margherita","pizza"],["farmhouse","pizza"],["paneer","pizza"],["toppings","pizza"],["fiesta","pizza"],["burger","burger"],["sandwich","sandwich"],["pasta","pasta"],["spaghetti","pasta"],["nacho","nachos"],["fries","fries"],["fry","fries"],["coffee","coffee"],["frappuccino","coffee"],["shake","shake"],["thumps","cola"],["coke","cola"],["sprite","cooler"],["mojito","cooler"],["lagoon","cooler"],["lime","cooler"],["guava","cooler"],["cooler","cooler"],["crust","addon"],["extra","addon"],["add-on","addon"],["combo","combos"]];
 function artFor(i){
   const hay=((i.name||"")+" "+(i.cat||"")).toLowerCase();
   const hit=ART_KEYS.find(([k])=>hay.includes(k)); const key=hit?(hit[1]==="combos"?"combo":hit[1]):"other";
   return ART[key];
 }
-function picHtml(i,cls="art"){ const [bg,svg]=artFor(i); return `<span class="${cls}" style="--tile:${bg}" aria-hidden="true"><svg viewBox="0 0 64 64">${svg}</svg></span>` }
+function picHtml(i,cls="art"){
+  const [bg,svg]=artFor(i);
+  if(i.img) return `<span class="${cls}" style="--tile:${bg}" aria-hidden="true"><img src="${esc(i.img)}" alt="" loading="lazy" onload="if(this.naturalHeight>this.naturalWidth*1.1)this.classList.add('portrait')" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><svg viewBox="0 0 64 64" hidden>${svg}</svg></span>`;
+  return `<span class="${cls}" style="--tile:${bg}" aria-hidden="true"><svg viewBox="0 0 64 64">${svg}</svg></span>`;
+}
+
+function renderTables(){
+  const extras=openOrders.map(o=>o.table).filter(t=>t && !PRESET_TABLES.some(p=>p.toUpperCase()===t.toUpperCase()));
+  const list=[...PRESET_TABLES,...new Set(extras)];
+  const curKey=activeTable.toUpperCase();
+  const chips=[`<button class="tchip ${!activeTable?"sel":""}" data-table="">Quick Bill</button>`];
+  list.forEach(t=>{
+    const o=findOpenForTable(t);
+    const sel=curKey===t.toUpperCase();
+    chips.push(`<button class="tchip ${o?"busy":""} ${sel?"sel":""}" data-table="${esc(t)}">${o?"● ":""}${esc(t)}${o?`<span class="tamt">${money(o.total)}</span>`:""}</button>`);
+  });
+  chips.push(`<button class="tchip add" id="addTableBtn">+ Table</button>`);
+  $("#tablesBar").innerHTML=`<span class="tlabel">Tables</span>${chips.join("")}`;
+}
+function loadOrderIntoForm(o){
+  activeTable=o.table||""; activeOrderId=o.id; billDirty=false;
+  cart=(o.lines||[]).map(l=>({id:l.id||"",name:l.name,price:+l.price,cat:l.cat||"",qty:+l.qty}));
+  $("#custName").value=o.customer||""; $("#custPhone").value=o.phone||"";
+  $("#orderType").value=o.type||"Dine-in"; $("#payMode").value=o.pay||"Cash";
+  $("#gst").value=String(o.gstRate||0);
+  $("#discType").value=o.discType||"flat";
+  $("#discVal").value=String(o.discVal!==undefined?o.discVal:(o.disc||0));
+  persistBillState();
+}
+function resetBillForm(table=""){
+  activeTable=table; activeOrderId=""; billDirty=false; cart=[];
+  $("#custName").value=""; $("#custPhone").value="";
+  $("#orderType").value="Dine-in";
+  $("#discVal").value="0"; $("#discType").value="flat";
+  persistBillState();
+}
+function mergeCartInto(baseLines,extraLines){
+  const out=baseLines.map(l=>({...l}));
+  extraLines.forEach(x=>{
+    const hit=out.find(c=>(x.id&&c.id===x.id)||(c.name===x.name&&+c.price===+x.price));
+    if(hit) hit.qty+=x.qty; else out.push({...x});
+  });
+  return out;
+}
+async function selectTable(raw){
+  const t=normTable(raw);
+  if(t.toUpperCase()===activeTable.toUpperCase()) return;
+  if(activeOrder() && billDirty && cart.length){
+    const ok=await updateOpenOrder({quiet:true});
+    if(!ok) return;
+  }
+  const targetOpen=t?findOpenForTable(t):null;
+  if(!activeOrderId && cart.length){
+    if(!targetOpen){
+      activeTable=t;
+      if(t) $("#orderType").value="Dine-in";
+      persistBillState(); renderTables(); renderBill(); renderMenu();
+      return;
+    }
+    const itemsCount=cart.reduce((s,l)=>s+l.qty,0);
+    $("#modalRoot").innerHTML=`<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-label="Switch table">
+      <h3>Table ${esc(t)} is already open</h3>
+      <p style="margin:0">Current bill has <b>${itemsCount}</b> unsaved item${itemsCount===1?"":"s"}. What would you like to do?</p>
+      <div class="row"><button class="btn primary" id="mMerge">Add to ${esc(t)}</button><button class="btn danger" id="mDiscard">Discard &amp; open ${esc(t)}</button></div>
+      <button class="btn" id="mClose">Cancel</button></div></div>`;
+    $("#mMerge").onclick=async()=>{
+      const extra=[...cart]; closeModal();
+      loadOrderIntoForm(targetOpen);
+      cart=mergeCartInto(cart,extra); billDirty=true; persistBillState();
+      renderTables(); renderBill(); renderMenu();
+      await updateOpenOrder({quiet:false});
+    };
+    $("#mDiscard").onclick=()=>{ closeModal(); loadOrderIntoForm(targetOpen); renderTables(); renderBill(); renderMenu() };
+    $("#mClose").onclick=closeModal; $("#mbg").onclick=e=>{if(e.target.id==="mbg")closeModal()};
+    return;
+  }
+  if(targetOpen) loadOrderIntoForm(targetOpen); else resetBillForm(t);
+  renderTables(); renderBill(); renderMenu();
+}
+function promptCustomTable(){
+  $("#modalRoot").innerHTML=`<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-label="Enter table number">
+    <h3>Select Table Number</h3>
+    <form id="customTableForm" style="display:flex;flex-direction:column;gap:10px">
+      <label class="f">Table number or name<input id="customTableIn" placeholder="e.g. 11, T12, Balcony" required autofocus></label>
+      <div class="row"><button class="btn" type="button" id="mClose">Cancel</button><button class="btn primary" type="submit">Open table</button></div>
+    </form></div></div>`;
+  setTimeout(()=>$("#customTableIn").focus(),30);
+  $("#mClose").onclick=closeModal; $("#mbg").onclick=e=>{if(e.target.id==="mbg")closeModal()};
+  $("#customTableForm").onsubmit=e=>{
+    e.preventDefault();
+    const t=normTable($("#customTableIn").value); if(!t) return;
+    closeModal(); selectTable(t);
+  };
+}
 
 function renderCats(){
   const list=["All",...cats()]; if(!list.includes(activeCat)) activeCat="All";
@@ -481,7 +685,7 @@ function renderCats(){
 }
 function renderMenu(){
   if(!menuLoaded){ $("#menu").innerHTML=`<p class="empty">Loading menu…</p>`; return }
-  if(!menu.length){ $("#menu").innerHTML=`<div class="empty"><p>The menu is empty.</p><button class="btn primary" id="loadPoster">Load the A2Z poster menu (35 items)</button><p class="note" style="margin-top:8px">Or open “Manage menu” to add your own items.</p></div>`; return }
+  if(!menu.length){ $("#menu").innerHTML=`<div class="empty"><p>The menu is empty.</p><button class="btn primary" id="loadPoster">Load the A2Z Café menu (36 items)</button><p class="note" style="margin-top:8px">Or open “Manage menu” to add your own items.</p></div>`; return }
   const q=query.trim().toLowerCase();
   const html=cats().filter(c=>activeCat==="All"||c===activeCat).map(cat=>{
     const items=menu.filter(i=>i.cat===cat&&(!q||(i.name+" "+i.desc).toLowerCase().includes(q)));
@@ -495,19 +699,19 @@ function renderMenu(){
           <input class="desc-in" aria-label="Description" data-f="desc" placeholder="Description (optional)" value="${esc(i.desc)}">
 
         </div>`).join("")}</div>`
-      : `<div class="grid">${items.map(i=>{const b=cart.find(c=>c.id===i.id);return `<button class="item" data-id="${i.id}">
-          ${picHtml(i)}${b?`<span class="inbill">×${b.qty}</span>`:""}
+      : `<div class="grid">${items.map(i=>{const qty=cart.filter(c=>c.id===i.id||(!c.id&&c.name===i.name)).reduce((s,c)=>s+c.qty,0);return `<button class="item" data-id="${i.id}">
+          ${picHtml(i)}${qty?`<span class="inbill">×${qty}</span>`:""}
           <span class="body"><span class="name">${esc(i.name)}</span>
           ${i.desc?`<span class="desc">${esc(i.desc)}</span>`:""}<span class="price">${money(i.price)}</span></span></button>`}).join("")}</div>`;
     return `<section class="cat"><h2>${esc(cat)} <span class="count">${items.length} items</span></h2>${body}</section>`;
   }).join("");
   $("#menu").innerHTML=html||`<p class="empty">Nothing matches “${esc(query)}”.</p>`;
 }
-function saveCart(){ ls("a2z_cart",cart) }
+function saveCart(){ if(activeOrderId) billDirty=true; persistBillState() }
 function addToCart(id){
   const it=menu.find(i=>i.id===id); if(!it) return;
-  const l=cart.find(c=>c.id===id);
-  if(l) l.qty++; else cart.push({id,name:it.name,price:+it.price,cat:it.cat,qty:1});
+  const l=cart.find(c=>(c.id&&c.id===id)||(c.name===it.name&&+c.price===+it.price));
+  if(l){ l.qty++; if(!l.id) l.id=id } else cart.push({id,name:it.name,price:+it.price,cat:it.cat,qty:1});
   saveCart(); renderBill(); renderMenu();
 }
 function calc(lines,discVal,discType,rate){
@@ -519,7 +723,12 @@ function calc(lines,discVal,discType,rate){
 }
 function curCalc(){ return calc(cart,$("#discVal").value,$("#discType").value,+$("#gst").value) }
 function renderBill(){
-  $("#billNo").textContent="#"+billLabel({day:dayKey(),no:nextNo()});
+  const cur=activeOrder();
+  $("#billTitle").textContent=activeTable?`Table ${activeTable}`:"New Bill";
+  $("#billMeta").innerHTML=cur
+    ? `<span class="pill open">Open · ${timeOf(cur.openedTs||cur.ts)}</span>${billDirty?`<span class="pill">Unsaved edits</span>`:`<span class="muted">Saved</span>`}`
+    : (activeTable?`<span class="pill">New table sitting</span>`:"");
+  $("#billNo").textContent="#"+billLabel(cur||{day:dayKey(),no:nextNo()});
   $("#lines").innerHTML=cart.length?cart.map((l,i)=>`<div class="line" data-i="${i}">
       <div><div class="ln">${esc(l.name)}</div><div class="lp">${money(l.price)} each</div></div>
       <div class="qty"><button data-q="-1" aria-label="One less">−</button><input type="number" min="1" value="${l.qty}" aria-label="Quantity"><button data-q="1" aria-label="One more">+</button></div>
@@ -532,26 +741,86 @@ function renderBill(){
   if(Math.abs(t.round)>=.01) h+=`<span>Round off</span><span class="v">${t.round>0?"+":"−"} ${money(Math.abs(t.round))}</span>`;
   h+=`<span class="grand">Total</span><span class="v grand">${money(t.total)}</span>`;
   $("#totals").innerHTML=h;
-  $("#saveReceipt").disabled=$("#saveOnly").disabled=!cart.length;
+
+  const dis=!cart.length;
+  if(cur){
+    $("#billActions").innerHTML=`
+      <button class="btn primary wide" id="saveOpen" ${dis||!billDirty?"disabled":""}>${billDirty?`Update Table ${esc(activeTable)}`:`Table ${esc(activeTable)} Saved ✓`}</button>
+      <button class="btn yellow" id="saveReceipt" ${dis?"disabled":""}>Checkout &amp; print</button>
+      <button class="btn" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
+      <button class="btn danger wide" id="clearBill">Cancel table</button>`;
+    $("#billNote").textContent="Tap more items as the customer orders, tap Update to save, and Checkout when they leave.";
+  }else if(activeTable){
+    $("#billActions").innerHTML=`
+      <button class="btn primary wide" id="saveOpen" ${dis?"disabled":""}>Start Table ${esc(activeTable)} (Keep open)</button>
+      <button class="btn yellow" id="saveReceipt" ${dis?"disabled":""}>Checkout &amp; print</button>
+      <button class="btn" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
+      <button class="btn danger wide" id="clearBill" ${dis?"disabled":""}>Clear</button>`;
+    $("#billNote").textContent=`Start Table ${activeTable} to keep the sitting open for later rounds, or Checkout immediately.`;
+  }else{
+    $("#billActions").innerHTML=`
+      <button class="btn yellow wide" id="saveReceipt" ${dis?"disabled":""}>Save &amp; print bill</button>
+      <button class="btn primary" id="saveOnly" ${dis?"disabled":""}>Save order</button>
+      <button class="btn danger" id="clearBill" ${dis?"disabled":""}>Clear</button>`;
+    $("#billNote").textContent="Select a table above to keep an order open across rounds, or save directly for Takeaway/Delivery.";
+  }
+
   $("#billbar").hidden=!cart.length||tab!=="billing";
-  $("#billbarText").textContent=`View bill · ${t.items} item${t.items===1?"":"s"}`; $("#billbarTotal").textContent=money(t.total);
+  $("#billbarText").textContent=`${activeTable?activeTable+" · ":"View bill · "}${t.items} item${t.items===1?"":"s"}`; $("#billbarTotal").textContent=money(t.total);
 }
 
 let saving=false;
-async function saveOrder(withReceipt){
+function buildOrderPayload(){
+  const t=curCalc(), rate=+$("#gst").value;
+  return {
+    customer:$("#custName").value.trim(),phone:$("#custPhone").value.trim(),
+    type:$("#orderType").value,table:activeTable,pay:$("#payMode").value,
+    lines:cart.map(l=>({id:l.id||"",name:l.name,cat:l.cat||"",price:l.price,qty:l.qty})),
+    sub:t.sub,disc:t.disc,discVal:Math.max(0,+$("#discVal").value||0),discType:$("#discType").value,
+    gstRate:rate,gst:t.gst,round:t.round,total:t.total
+  };
+}
+async function updateOpenOrder({checkout=false,withReceipt=false,quiet=false}={}){
+  if(!activeOrderId||!cart.length||saving) return false;
+  saving=true;
+  const patch={...buildOrderPayload(),status:checkout?"paid":"open"};
+  try{
+    const saved=await store.updateOrder(activeOrderId,patch);
+    if(checkout){
+      resetBillForm(""); renderTables(); renderBill(); renderMenu();
+      toast(`Bill ${billLabel(saved)} checked out · ${money(saved.total)}`);
+      if(withReceipt){ if(prn.auto) printOrder(saved); else showReceipt(saved) }
+    }else{
+      loadOrderIntoForm(saved); renderTables(); renderBill(); renderMenu();
+      if(!quiet) toast(`Table ${saved.table} updated · ${money(saved.total)}`);
+    }
+    saving=false; return true;
+  }catch(e){
+    if(e.code===409){ await store.loadOpenOrders(); toast(e.message) }
+    else if(e.code!==401){ toast(e.message&&e.code===400?e.message:"Couldn't update the table order. Check the connection and try again.") }
+    saving=false; return false;
+  }
+}
+async function saveOrder({status="paid",withReceipt=false}={}){
+  if(activeOrderId) return updateOpenOrder({checkout:status==="paid",withReceipt});
   if(!cart.length||saving) return; saving=true;
   const k=dayKey(); await store.fetchDay(k);
-  const t=curCalc(), rate=+$("#gst").value;
-  const o={id:uid(),day:k,no:nextNo(),ts:Date.now(),customer:$("#custName").value.trim(),phone:$("#custPhone").value.trim(),
-    type:$("#orderType").value,pay:$("#payMode").value,lines:cart.map(l=>({name:l.name,cat:l.cat||"",price:l.price,qty:l.qty})),
-    sub:t.sub,disc:t.disc,gstRate:rate,gst:t.gst,round:t.round,total:t.total,status:"paid"};
+  const now=Date.now();
+  const o={id:uid(),day:k,no:nextNo(),ts:now,openedTs:now,...buildOrderPayload(),status};
   try{
     const saved=await store.createOrder(o); Object.assign(o,saved);
-    cart=[]; saveCart(); $("#custName").value=$("#custPhone").value=""; $("#discVal").value=0;
-    renderBill(); renderMenu();
-    toast(`Bill ${billLabel(o)} saved · ${money(o.total)}`);
-    if(withReceipt){ if(prn.auto) printOrder(o); else showReceipt(o) }
-  }catch(e){ if(e.code!==401) toast(e.message&&e.code===400?e.message:"Couldn't save the order. Check the connection and try again. The bill is still here.") }
+    if(o.status==="open"){
+      loadOrderIntoForm(o); renderTables(); renderBill(); renderMenu();
+      toast(`Table ${o.table} started · #${billLabel(o)}`);
+    }else{
+      resetBillForm(""); renderTables(); renderBill(); renderMenu();
+      toast(`Bill ${billLabel(o)} saved · ${money(o.total)}`);
+      if(withReceipt){ if(prn.auto) printOrder(o); else showReceipt(o) }
+    }
+  }catch(e){
+    if(e.code===409){ await store.loadOpenOrders(); toast(e.message) }
+    else if(e.code!==401){ toast(e.message&&e.code===400?e.message:"Couldn't save the order. Check the connection and try again. The bill is still here.") }
+  }
   saving=false;
 }
 
@@ -577,11 +846,12 @@ function escpos(o,width){
   raw(27,64); // init
   center(1);
   if(o.status==="void"){ bold(1); line("*** VOID ***"); bold(0) }
+  else if(o.status==="open"){ bold(1); line("*** OPEN TABLE BILL ***"); bold(0) }
   big(1); bold(1); line("A2Z FOOD CORNER"); big(0); bold(0);
   line("Pure Veg - Fresh - Hygienic"); line(SHOP.address);
   center(0); hr();
   line(pad("Bill: "+billLabel(o),new Date(o.ts).toLocaleDateString("en-IN")));
-  line(pad(o.type,timeOf(o.ts)));
+  line(pad(o.table?`${o.type} (${o.table})`:o.type,timeOf(o.ts)));
   if(o.customer) line("Customer: "+o.customer); if(o.phone) line("Phone: "+o.phone);
   hr(); bold(1); line(pad("Item","Amount")); bold(0);
   o.lines.forEach(l=>{ const nm=asc(l.name); line(nm.length>W?nm.slice(0,W):nm); line(pad(`  ${l.qty} x ${l.price}`,(l.price*l.qty).toFixed(2))) });
@@ -591,7 +861,7 @@ function escpos(o,width){
   if(Math.abs(o.round)>=.01) line(pad("Round off",o.round.toFixed(2)));
   hr("=");
   raw(29,33,0x01); bold(1); line(pad("TOTAL","Rs."+o.total.toFixed(2)).slice(0,W)); bold(0); raw(29,33,0);
-  line(pad("Paid via",o.pay)); hr();
+  line(pad(o.status==="open"?"Status":"Paid via",o.status==="open"?"OPEN":o.pay)); hr();
   center(1); line("100% Pure Veg - Freshly Prepared"); bold(1); line("Thank you! Visit again."); bold(0);
   raw(27,100,4);          // feed 4 lines
   raw(29,86,66,0);        // cut (ignored by printers without a cutter)
@@ -684,7 +954,8 @@ updatePrinterState();
 /* ---------------- Receipts (PDF + text) ---------------- */
 function receiptText(o){
   const W=32, pad=(a,b)=>{a=String(a);b=String(b);return a+" ".repeat(Math.max(1,W-a.length-b.length))+b};
-  const L=[SHOP.name,SHOP.address,"-".repeat(W),pad("Bill "+billLabel(o),new Date(o.ts).toLocaleDateString("en-IN")),pad(o.type,timeOf(o.ts))];
+  const typeLbl=o.table?`${o.type} (${o.table})`:o.type;
+  const L=[SHOP.name,SHOP.address,"-".repeat(W),pad("Bill "+billLabel(o),new Date(o.ts).toLocaleDateString("en-IN")),pad(typeLbl,timeOf(o.ts))];
   if(o.customer) L.push("Customer: "+o.customer); if(o.phone) L.push("Phone: "+o.phone);
   L.push("-".repeat(W));
   o.lines.forEach(l=>{L.push(l.name);L.push(pad(`  ${l.qty} x ${l.price}`,(l.price*l.qty).toFixed(2)))});
@@ -692,8 +963,9 @@ function receiptText(o){
   if(o.disc) L.push(pad("Discount","-"+o.disc.toFixed(2)));
   if(o.gstRate) L.push(pad(`CGST ${o.gstRate/2}%`,(o.gst/2).toFixed(2)),pad(`SGST ${o.gstRate/2}%`,(o.gst/2).toFixed(2)));
   if(Math.abs(o.round)>=.01) L.push(pad("Round off",o.round.toFixed(2)));
-  L.push("=".repeat(W),pad("TOTAL","Rs. "+o.total.toFixed(2)),pad("Paid via",o.pay),"-".repeat(W),"Thank you! Visit again.");
+  L.push("=".repeat(W),pad("TOTAL","Rs. "+o.total.toFixed(2)),pad(o.status==="open"?"Status":"Paid via",o.status==="open"?"OPEN":o.pay),"-".repeat(W),"Thank you! Visit again.");
   if(o.status==="void") L.unshift("*** VOID ***");
+  else if(o.status==="open") L.unshift("*** OPEN TABLE BILL ***");
   return L.join("\n");
 }
 function receiptPDF(o){
@@ -706,9 +978,10 @@ function receiptPDF(o){
   const row=(a,b,s=9,bold=false)=>{doc.setFont("courier",bold?"bold":"normal");doc.setFontSize(s);doc.text(String(a),X,y);doc.text(String(b),R,y,{align:"right"});y+=s*.45+1.4};
   const hr=()=>{doc.setLineDashPattern([1,1],0);doc.line(X,y-1.5,R,y-1.5);y+=2};
   if(o.status==="void") C("*** VOID ***",11,true);
+  else if(o.status==="open") C("*** OPEN TABLE BILL ***",10,true);
   C(SHOP.name,14,true); C(SHOP.tagline,7); C(SHOP.address,8); y+=1; hr();
   row("Bill: "+billLabel(o),new Date(o.ts).toLocaleDateString("en-IN"));
-  row(o.type,timeOf(o.ts));
+  row(o.table?`${o.type} (${o.table})`:o.type,timeOf(o.ts));
   if(o.customer) row("Customer: "+o.customer.slice(0,22),"");
   if(o.phone) row("Phone: "+o.phone,"");
   hr();
@@ -722,7 +995,7 @@ function receiptPDF(o){
   if(o.disc) row("Discount","-"+o.disc.toFixed(2));
   if(o.gstRate){row(`CGST ${o.gstRate/2}%`,(o.gst/2).toFixed(2));row(`SGST ${o.gstRate/2}%`,(o.gst/2).toFixed(2))}
   if(Math.abs(o.round)>=.01) row("Round off",o.round.toFixed(2));
-  hr(); row("TOTAL",rs(o.total),12,true); row("Paid via",o.pay,8);
+  hr(); row("TOTAL",rs(o.total),12,true); row(o.status==="open"?"Status":"Paid via",o.status==="open"?"OPEN":o.pay,8);
   hr(); C("100% Pure Veg - Freshly Prepared",8); C("Thank you! Visit again.",9,true);
   return doc.output("blob");
 }
@@ -734,16 +1007,17 @@ function saveFile(filename,data){
 }
 function printReceipt(o){
   const r=(a,b)=>`<tr><td>${a}</td><td class="r">${b}</td></tr>`;
-  $("#printArea").innerHTML=`${o.status==="void"?'<div class="c"><b>*** VOID ***</b></div>':""}
+  const typeLbl=o.table?`${o.type} (${o.table})`:o.type;
+  $("#printArea").innerHTML=`${o.status==="void"?'<div class="c"><b>*** VOID ***</b></div>':(o.status==="open"?'<div class="c"><b>*** OPEN TABLE BILL ***</b></div>':"")}
     <div class="c"><h1>${SHOP.name}</h1><div>${SHOP.tagline}</div><div>${SHOP.address}</div></div><div class="hr"></div>
-    <table>${r("Bill: "+billLabel(o),new Date(o.ts).toLocaleDateString("en-IN"))}${r(esc(o.type),timeOf(o.ts))}
+    <table>${r("Bill: "+billLabel(o),new Date(o.ts).toLocaleDateString("en-IN"))}${r(esc(typeLbl),timeOf(o.ts))}
     ${o.customer?r("Customer: "+esc(o.customer),""):""}${o.phone?r("Phone: "+esc(o.phone),""):""}</table><div class="hr"></div>
     <table><tr><td><b>Item</b></td><td class="r"><b>Qty</b></td><td class="r"><b>Amt</b></td></tr>
     ${o.lines.map(l=>`<tr><td>${esc(l.name)}<br><small>@ ${l.price.toFixed(2)}</small></td><td class="r">${l.qty}</td><td class="r">${(l.price*l.qty).toFixed(2)}</td></tr>`).join("")}</table>
     <div class="hr"></div><table>${r("Subtotal",o.sub.toFixed(2))}${o.disc?r("Discount","-"+o.disc.toFixed(2)):""}
     ${o.gstRate?r(`CGST ${o.gstRate/2}%`,(o.gst/2).toFixed(2))+r(`SGST ${o.gstRate/2}%`,(o.gst/2).toFixed(2)):""}
     ${Math.abs(o.round)>=.01?r("Round off",o.round.toFixed(2)):""}</table><div class="hr"></div>
-    <table class="big">${r("TOTAL","Rs. "+o.total.toFixed(2))}</table><div>Paid via: ${esc(o.pay)}</div><div class="hr"></div>
+    <table class="big">${r("TOTAL","Rs. "+o.total.toFixed(2))}</table><div>${o.status==="open"?"Status: OPEN":`Paid via: ${esc(o.pay)}`}</div><div class="hr"></div>
     <div class="c">100% Pure Veg - Freshly Prepared<br><b>Thank you! Visit again.</b></div>`;
   $("#printArea").style.width=(prn.width===80?74:52)+"mm";
   document.getElementById("pageSize")?.remove();
@@ -777,27 +1051,27 @@ function renderHistory(){
   if(!days[histDay]){ $("#histBody").innerHTML=`<p class="empty">Loading…</p>`; return }
   const q=$("#histSearch").value.trim().toLowerCase(), pf=$("#histPay").value;
   let os=dayOrders(histDay).reverse();
-  if(pf) os=os.filter(o=>o.pay===pf);
-  if(q) os=os.filter(o=>[billLabel(o),String(o.no),o.customer,o.phone,...o.lines.map(l=>l.name)].join(" ").toLowerCase().includes(q));
+  if(pf) os=os.filter(o=>o.status!=="open"&&o.pay===pf);
+  if(q) os=os.filter(o=>[billLabel(o),String(o.no),o.table||"",o.customer,o.phone,...o.lines.map(l=>l.name)].join(" ").toLowerCase().includes(q));
   if(!os.length){ $("#histBody").innerHTML=`<div class="empty">${dayOrders(histDay).length?"No orders match this search.":"No orders on "+prettyDay(histDay)+"."}</div>`; return }
   $("#histBody").innerHTML=`<div class="table-wrap"><table class="orders"><thead><tr>
-    <th>Bill</th><th>Time</th><th>Customer</th><th>Items</th><th>Type</th><th>Payment</th><th class="num">Total</th><th></th></tr></thead><tbody>
+    <th>Bill</th><th>Time</th><th>Customer</th><th>Items</th><th>Type / Table</th><th>Payment</th><th class="num">Total</th><th></th></tr></thead><tbody>
     ${os.map(o=>`<tr class="${o.status==="void"?"void":""}" data-id="${o.id}">
       <td class="mono">${billLabel(o)}</td><td class="mono">${timeOf(o.ts)}</td>
       <td>${esc(o.customer||"Walk-in")}${o.phone?`<div class="items-sm">${esc(o.phone)}</div>`:""}</td>
       <td>${o.lines.reduce((s,l)=>s+l.qty,0)} items<div class="items-sm">${esc(o.lines.map(l=>l.qty+"× "+l.name).join(", "))}</div></td>
-      <td>${esc(o.type)}</td>
-      <td>${o.status==="void"?`<span class="pill void">Void</span>`:`<span class="pill ${o.pay.toLowerCase()}">${esc(o.pay)}</span>`}</td>
+      <td>${esc(o.type)}${o.table?` <span class="pill">${esc(o.table)}</span>`:""}</td>
+      <td>${o.status==="void"?`<span class="pill void">Void</span>`:(o.status==="open"?`<span class="pill open">Open</span>`:`<span class="pill ${o.pay.toLowerCase()}">${esc(o.pay)}</span>`)}</td>
       <td class="num">${money(o.total)}</td>
-      <td class="act"><button class="btn sm" data-a="view">Receipt</button><button class="btn sm ${o.status==="void"?"":"danger"}" data-a="void">${o.status==="void"?"Restore":"Void"}</button></td>
+      <td class="act">${o.status==="open"?`<button class="btn primary sm" data-a="resume">Open</button>`:`<button class="btn sm" data-a="view">Receipt</button>`}<button class="btn sm ${o.status==="void"?"":"danger"}" data-a="void">${o.status==="void"?"Restore":"Void"}</button></td>
     </tr>`).join("")}</tbody></table></div>
-    <p class="note" style="margin-top:8px">Voided bills stay in history but are left out of the day's totals.</p>`;
+    <p class="note" style="margin-top:8px">Open and voided bills stay in history but are left out of the day's paid totals.</p>`;
 }
 
 /* ---------------- Summary ---------------- */
 function summarize(k){
-  const all=dayOrders(k), os=all.filter(o=>o.status!=="void");
-  const s={orders:os.length,voids:all.length-os.length,net:0,gross:0,disc:0,gst:0,items:0,pay:{},type:{},item:{},cat:{},hour:Array(24).fill(0)};
+  const all=dayOrders(k), os=all.filter(o=>o.status==="paid");
+  const s={orders:os.length,voids:all.filter(o=>o.status==="void").length,open:all.filter(o=>o.status==="open").length,net:0,gross:0,disc:0,gst:0,items:0,pay:{},type:{},item:{},cat:{},hour:Array(24).fill(0)};
   os.forEach(o=>{
     s.net+=o.total; s.gross+=o.sub; s.disc+=o.disc; s.gst+=o.gst;
     s.pay[o.pay]=(s.pay[o.pay]||0)+o.total; s.type[o.type]=(s.type[o.type]||0)+o.total;
@@ -821,9 +1095,10 @@ async function renderSummary(){
   const hrs=[]; for(let h=8;h<24;h++) hrs.push(h);
   const hmax=Math.max(1,...hrs.map(h=>s.hour[h]));
   const last7=[...Array(7)].map((_,i)=>shiftDay(sumDay,i-6));
+  const excl=[s.voids?`${s.voids} voided`:"",s.open?`${s.open} open`:""].filter(Boolean).join(", ");
   $("#sumBody").innerHTML=`
     <div class="kpis">
-      <div class="kpi hero"><div class="k">Net sales</div><div class="v">${money(s.net)}</div><div class="s">${s.voids?s.voids+" voided bill"+(s.voids>1?"s":"")+" excluded":"after discount & GST"}</div></div>
+      <div class="kpi hero"><div class="k">Net sales</div><div class="v">${money(s.net)}</div><div class="s">${excl?excl+" excluded":"after discount & GST"}</div></div>
       <div class="kpi"><div class="k">Orders</div><div class="v">${s.orders}</div><div class="s">${s.items} items sold</div></div>
       <div class="kpi"><div class="k">Average bill</div><div class="v">${money(s.orders?s.net/s.orders:0)}</div><div class="s">per order</div></div>
       <div class="kpi"><div class="k">Discounts given</div><div class="v">${money(s.disc)}</div><div class="s">GST collected ${money(s.gst)}</div></div>
@@ -851,6 +1126,7 @@ function summaryText(k){
   const s=summarize(k);
   const L=[`A2Z Food Corner - Day summary`,prettyDay(k),"",`Net sales: ${rs(s.net)}`,`Orders: ${s.orders}  |  Items: ${s.items}`,`Average bill: ${rs(s.orders?s.net/s.orders:0)}`,`Discounts: ${rs(s.disc)}  |  GST: ${rs(s.gst)}`];
   if(s.voids) L.push(`Voided bills: ${s.voids}`);
+  if(s.open) L.push(`Open tables: ${s.open}`);
   L.push("","Payments:",...Object.entries(s.pay).map(([k,v])=>`  ${k}: ${rs(v)}`));
   L.push("","Order type:",...Object.entries(s.type).map(([k,v])=>`  ${k}: ${rs(v)}`));
   L.push("","Top items:",...Object.entries(s.item).sort((a,b)=>b[1].qty-a[1].qty).slice(0,10).map(([n,v])=>`  ${v.qty} x ${n}  (${rs(v.amt)})`));
@@ -868,13 +1144,13 @@ function summaryPDF(k){
   nl(4); t(15,"Items sold",12,true); nl(); t(20,"Item",9,true);t(130,"Qty",9,true,"right");t(170,"Amount",9,true,"right");nl();
   Object.entries(s.item).sort((a,b)=>b[1].qty-a[1].qty).forEach(([n,v])=>{t(20,n,9);t(130,v.qty,9,false,"right");t(170,rs(v.amt),9,false,"right");nl(5)});
   nl(4); t(15,"Bills",12,true); nl(); t(20,"Bill",9,true);t(50,"Time",9,true);t(70,"Customer",9,true);t(120,"Payment",9,true);t(170,"Total",9,true,"right");nl();
-  dayOrders(k).forEach(o=>{t(20,billLabel(o)+(o.status==="void"?" (void)":""),9);t(50,timeOf(o.ts),9);t(70,(o.customer||"Walk-in").slice(0,24),9);t(120,o.pay,9);t(170,rs(o.total),9,false,"right");nl(5)});
+  dayOrders(k).forEach(o=>{const st=o.status==="void"?" (void)":(o.status==="open"?" (open)":"");t(20,billLabel(o)+st,9);t(50,timeOf(o.ts),9);t(70,((o.table?o.table+" · ":"")+(o.customer||"Walk-in")).slice(0,24),9);t(120,o.status==="open"?"OPEN":o.pay,9);t(170,rs(o.total),9,false,"right");nl(5)});
   return doc.output("blob");
 }
 function ordersCSV(k){
   const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
-  const rows=[["Bill","Date","Time","Customer","Phone","Type","Payment","Status","Items","Subtotal","Discount","GST","Round off","Total"]];
-  dayOrders(k).forEach(o=>rows.push([billLabel(o),o.day,timeOf(o.ts),o.customer,o.phone,o.type,o.pay,o.status,o.lines.map(l=>l.qty+" x "+l.name).join("; "),o.sub,o.disc,o.gst,o.round,o.total]));
+  const rows=[["Bill","Date","Time","Customer","Phone","Type","Table","Payment","Status","Items","Subtotal","Discount","GST","Round off","Total"]];
+  dayOrders(k).forEach(o=>rows.push([billLabel(o),o.day,timeOf(o.ts),o.customer,o.phone,o.type,o.table||"",o.pay,o.status,o.lines.map(l=>l.qty+" x "+l.name).join("; "),o.sub,o.disc,o.gst,o.round,o.total]));
   return rows.map(r=>r.map(q).join(",")).join("\n");
 }
 
@@ -893,7 +1169,7 @@ function onDayChange(k){
   if(tab==="history"&&k===histDay) renderHistory();
   if(tab==="summary"&&k===sumDay) renderSummary();
 }
-function renderAll(){ renderCats(); renderMenu(); renderBill() }
+function renderAll(){ renderTables(); renderCats(); renderMenu(); renderBill() }
 
 $("nav.tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-tab]");if(b)setTab(b.dataset.tab)});
 function wireDaybar(view,getDay,setDay){
@@ -913,10 +1189,17 @@ $("#histBody").addEventListener("click",async e=>{
   const b=e.target.closest("[data-a]"); if(!b) return;
   const o=findOrder(histDay,b.closest("tr").dataset.id); if(!o) return;
   if(b.dataset.a==="view") return showReceipt(o);
+  if(b.dataset.a==="resume"){
+    if(!openOrders.some(x=>x.id===o.id)) openOrders=[...openOrders,o];
+    setTab("billing");
+    if(o.table) await selectTable(o.table); else { loadOrderIntoForm(o); renderTables(); renderBill(); renderMenu() }
+    return;
+  }
   if(b.dataset.a==="void"){
     if(o.status!=="void" && b.dataset.confirm!=="1"){ b.dataset.confirm="1"; b.textContent="Sure?"; setTimeout(()=>{b.dataset.confirm="";b.textContent="Void"},2500); return }
-    try{ await store.setStatus(o,o.status==="void"?"paid":"void"); toast(o.status==="void"?"Bill restored":"Bill voided") }
-    catch(err){ toast("Couldn't update the bill. Try again.") }
+    const restoreTo=o.wasPaid===false?"open":"paid";
+    try{ await store.setStatus(o,o.status==="void"?restoreTo:"void"); toast(o.status==="void"?"Bill restored":"Bill voided") }
+    catch(err){ toast(err.message||"Couldn't update the bill. Try again.") }
   }
 });
 $("#sumBody").addEventListener("click",e=>{
@@ -924,6 +1207,11 @@ $("#sumBody").addEventListener("click",e=>{
   if(e.target.id==="sumPdf") saveFile(`A2Z-summary-${sumDay}.pdf`,summaryPDF(sumDay));
   if(e.target.id==="sumCsv") saveFile(`A2Z-orders-${sumDay}.csv`,ordersCSV(sumDay));
   if(e.target.id==="sumCopy") copyText(summaryText(sumDay));
+});
+
+$("#tablesBar").addEventListener("click",e=>{
+  if(e.target.closest("#addTableBtn")) return promptCustomTable();
+  const b=e.target.closest("[data-table]"); if(b) selectTable(b.dataset.table);
 });
 
 $("#menu").addEventListener("click",async e=>{
@@ -965,9 +1253,9 @@ $("#addForm").addEventListener("submit",e=>{
 });
 $("#resetMenu").addEventListener("click",e=>{
   const b=e.currentTarget;
-  if(b.dataset.confirm!=="1"){ b.dataset.confirm="1"; b.textContent="Click again to reset"; setTimeout(()=>{b.dataset.confirm="";b.textContent="Reset to poster menu"},3000); return }
-  b.dataset.confirm=""; b.textContent="Reset to poster menu";
-  menu=defaultMenu(); cart=[]; saveCart(); store.saveMenu(); renderAll(); toast("Menu reset to poster prices");
+  if(b.dataset.confirm!=="1"){ b.dataset.confirm="1"; b.textContent="Click again to reset"; setTimeout(()=>{b.dataset.confirm="";b.textContent="Reset to A2Z Café menu"},3000); return }
+  b.dataset.confirm=""; b.textContent="Reset to A2Z Café menu";
+  menu=defaultMenu(); resetBillForm(activeTable); store.saveMenu(); renderAll(); toast("Menu reset to A2Z Café menu");
 });
 $("#lines").addEventListener("click",e=>{
   const row=e.target.closest(".line"); if(!row) return; const i=+row.dataset.i, l=cart[i];
@@ -982,15 +1270,38 @@ $("#lines").addEventListener("change",e=>{
   if(!q||q<1) cart.splice(i,1); else cart[i].qty=q;
   saveCart(); renderBill(); renderMenu();
 });
-["discVal","discType","gst"].forEach(id=>$("#"+id).addEventListener("input",renderBill));
-$("#clearBill").addEventListener("click",e=>{
-  const b=e.currentTarget; if(!cart.length) return;
-  if(b.dataset.confirm!=="1"){ b.dataset.confirm="1"; b.textContent="Sure?"; setTimeout(()=>{b.dataset.confirm="";b.textContent="Clear"},2500); return }
-  b.dataset.confirm=""; b.textContent="Clear"; cart=[]; saveCart(); renderBill(); renderMenu(); toast("Bill cleared");
+["custName","custPhone","orderType","payMode","discVal","discType","gst"].forEach(id=>{
+  $("#"+id).addEventListener("input",()=>{
+    if(id==="orderType"&&!activeOrderId&&$("#orderType").value!=="Dine-in"&&activeTable){ activeTable=""; renderTables() }
+    if(activeOrderId) billDirty=true;
+    persistBillState(); renderBill();
+  });
 });
-$("#saveReceipt").addEventListener("click",()=>saveOrder(true));
+$("#billActions").addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b||b.disabled) return;
+  if(b.id==="saveOpen") return saveOrder({status:"open"});
+  if(b.id==="saveReceipt") return saveOrder({status:"paid",withReceipt:true});
+  if(b.id==="saveOnly") return saveOrder({status:"paid",withReceipt:false});
+  if(b.id==="clearBill"){
+    const cur=activeOrder();
+    if(!cur && !cart.length) return;
+    if(b.dataset.confirm!=="1"){
+      b.dataset.confirm="1"; b.textContent="Sure?";
+      setTimeout(()=>{ if(b.isConnected){ b.dataset.confirm=""; b.textContent=cur?"Cancel table":"Clear" } },2500);
+      return;
+    }
+    b.dataset.confirm="";
+    if(cur){
+      try{
+        await store.setStatus(cur,"void");
+        resetBillForm(""); renderTables(); renderBill(); renderMenu(); toast("Table order cancelled");
+      }catch(err){ toast(err.message||"Couldn't cancel the table order.") }
+    }else{
+      resetBillForm(activeTable); renderBill(); renderMenu(); toast("Bill cleared");
+    }
+  }
+});
 $("#billbar").addEventListener("click",()=>$("aside.bill").scrollIntoView({behavior:"smooth",block:"start"}));
-$("#saveOnly").addEventListener("click",()=>saveOrder(false));
 
 // day rollover: start a fresh day after midnight
 setInterval(()=>{ if(!watched.has(dayKey())) { store.watchDay(dayKey()); renderBill() } },60000);
