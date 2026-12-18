@@ -787,32 +787,27 @@ function renderBill(){
   if(cur){
     $("#billActions").innerHTML=`
       <button class="btn primary wide" id="saveOpen" ${dis||!billDirty?"disabled":""}>${billDirty?`Update Table ${esc(activeTable)}`:`Table ${esc(activeTable)} Saved ✓`}</button>
-      <button class="btn yellow" id="saveReceipt" ${dis?"disabled":""}>Checkout &amp; print</button>
-      <button class="btn primary" id="saveWa" ${dis?"disabled":""}>📲 Checkout &amp; WhatsApp</button>
-      <button class="btn" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
-      <button class="btn danger" id="clearBill">Cancel table</button>`;
-    $("#billNote").textContent="Tap more items as the customer orders, tap Update to save, and Checkout when they leave.";
+      <button class="btn yellow wide" id="saveOnly" ${dis?"disabled":""}>Checkout (End sitting)</button>
+      <button class="btn danger wide" id="clearBill">Cancel table</button>`;
+    $("#billNote").textContent="Tap more items as the customer orders, tap Update to save, and Checkout when they leave to Print or WhatsApp.";
   }else if(activeTable){
     $("#billActions").innerHTML=`
       <button class="btn primary wide" id="saveOpen" ${dis?"disabled":""}>Start Table ${esc(activeTable)} (Keep open)</button>
-      <button class="btn yellow" id="saveReceipt" ${dis?"disabled":""}>Checkout &amp; print</button>
-      <button class="btn primary" id="saveWa" ${dis?"disabled":""}>📲 Checkout &amp; WhatsApp</button>
-      <button class="btn" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
+      <button class="btn yellow" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
       <button class="btn danger" id="clearBill" ${dis?"disabled":""}>Clear</button>`;
-    $("#billNote").textContent=`Start Table ${activeTable} to keep the sitting open for later rounds, or Checkout immediately.`;
+    $("#billNote").textContent=`Start Table ${activeTable} to keep the sitting open for later rounds, or Checkout to Print / WhatsApp.`;
   }else{
     $("#billActions").innerHTML=`
-      <button class="btn yellow wide" id="saveReceipt" ${dis?"disabled":""}>Save &amp; print bill</button>
-      <button class="btn primary" id="saveWa" ${dis?"disabled":""}>📲 Save &amp; WhatsApp</button>
-      <button class="btn" id="saveOnly" ${dis?"disabled":""}>Save order</button>
+      <button class="btn yellow wide" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
       <button class="btn danger wide" id="clearBill" ${dis?"disabled":""}>Clear</button>`;
-    $("#billNote").textContent="Select a table above to keep an order open across rounds, or save directly for Takeaway/Delivery.";
+    $("#billNote").textContent="Select a table above to keep an order open across rounds, or Checkout to Print / WhatsApp.";
   }
 
   const lb=$("#lastBillBar");
-  if(lastPaidOrder && !cart.length && !activeOrderId){
+  if(lastPaidOrder){
     lb.hidden=false;
-    lb.innerHTML=`<span style="font-size:14px"><b>Last bill #${billLabel(lastPaidOrder)}</b> · ${money(lastPaidOrder.total)}</span><span style="display:flex;gap:6px;align-items:center"><button type="button" class="btn primary sm" id="lastWaBtn">📲 Send on WhatsApp</button><button type="button" class="rm" id="dismissLast" aria-label="Hide">×</button></span>`;
+    lb.style.flexWrap="wrap";
+    lb.innerHTML=`<span style="font-size:14px"><b>Last bill #${billLabel(lastPaidOrder)}</b> · ${money(lastPaidOrder.total)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn yellow sm" id="lastPrintBtn">🖨 Print</button><button type="button" class="btn primary sm" id="lastWaBtn">📲 WhatsApp</button><button type="button" class="btn sm" id="lastViewBtn">Receipt</button><button type="button" class="rm" id="dismissLast" aria-label="Hide">×</button></span>`;
   }else lb.hidden=true;
 
   $("#billbar").hidden=!cart.length||tab!=="billing";
@@ -876,10 +871,9 @@ function openWhatsApp(o){
   };
 }
 function setLastPaid(o){ lastPaidOrder=o; ls("a2z_last_bill",o) }
-async function updateOpenOrder({checkout=false,withReceipt=false,withWa=false,quiet=false}={}){
+async function updateOpenOrder({checkout=false,quiet=false}={}){
   if(!activeOrderId||!cart.length||saving) return false;
   if(!requirePhone()) return false;
-  const waWin=withWa?window.open("about:blank","_blank"):null;
   saving=true;
   const patch={...buildOrderPayload(),status:checkout?"paid":"open"};
   try{
@@ -888,28 +882,22 @@ async function updateOpenOrder({checkout=false,withReceipt=false,withWa=false,qu
       setLastPaid(saved);
       resetBillForm(""); renderTables(); renderBill(); renderMenu();
       toast(`Bill ${billLabel(saved)} checked out · ${money(saved.total)}`);
-      if(withWa){
-        if(waWin&&!waWin.closed) waWin.location.href=waUrl(saved);
-        else showReceipt(saved);
-      }else if(withReceipt){ if(prn.auto) printOrder(saved); else showReceipt(saved) }
+      showReceipt(saved);
     }else{
-      if(waWin&&!waWin.closed) waWin.close();
       loadOrderIntoForm(saved); renderTables(); renderBill(); renderMenu();
       if(!quiet) toast(`Table ${saved.table} updated · ${money(saved.total)}`);
     }
     saving=false; return true;
   }catch(e){
-    if(waWin&&!waWin.closed) waWin.close();
     if(e.code===409){ await store.loadOpenOrders(); toast(e.message) }
     else if(e.code!==401){ toast(e.message&&e.code===400?e.message:"Couldn't update the table order. Check the connection and try again.") }
     saving=false; return false;
   }
 }
-async function saveOrder({status="paid",withReceipt=false,withWa=false}={}){
-  if(activeOrderId) return updateOpenOrder({checkout:status==="paid",withReceipt,withWa});
+async function saveOrder({status="paid"}={}){
+  if(activeOrderId) return updateOpenOrder({checkout:status==="paid"});
   if(!cart.length||saving) return;
   if(!requirePhone()) return;
-  const waWin=(withWa&&status==="paid")?window.open("about:blank","_blank"):null;
   saving=true;
   const k=dayKey(); await store.fetchDay(k);
   const now=Date.now();
@@ -917,20 +905,15 @@ async function saveOrder({status="paid",withReceipt=false,withWa=false}={}){
   try{
     const saved=await store.createOrder(o); Object.assign(o,saved);
     if(o.status==="open"){
-      if(waWin&&!waWin.closed) waWin.close();
       loadOrderIntoForm(o); renderTables(); renderBill(); renderMenu();
       toast(`Table ${o.table} started · #${billLabel(o)}`);
     }else{
       setLastPaid(o);
       resetBillForm(""); renderTables(); renderBill(); renderMenu();
       toast(`Bill ${billLabel(o)} saved · ${money(o.total)}`);
-      if(withWa){
-        if(waWin&&!waWin.closed) waWin.location.href=waUrl(o);
-        else showReceipt(o);
-      }else if(withReceipt){ if(prn.auto) printOrder(o); else showReceipt(o) }
+      showReceipt(o);
     }
   }catch(e){
-    if(waWin&&!waWin.closed) waWin.close();
     if(e.code===409){ await store.loadOpenOrders(); toast(e.message) }
     else if(e.code!==401){ toast(e.message&&e.code===400?e.message:"Couldn't save the order. Check the connection and try again. The bill is still here.") }
   }
@@ -1178,7 +1161,7 @@ function renderHistory(){
       <td>${esc(o.type)}${o.table?` <span class="pill">${esc(o.table)}</span>`:""}</td>
       <td>${o.status==="void"?`<span class="pill void">Void</span>`:(o.status==="open"?`<span class="pill open">Open</span>`:`<span class="pill ${o.pay.toLowerCase()}">${esc(o.pay)}</span>`)}</td>
       <td class="num">${money(o.total)}</td>
-      <td class="act">${o.status==="open"?`<button class="btn primary sm" data-a="resume">Open</button>`:`<button class="btn sm" data-a="view">Receipt</button>${o.status==="paid"?`<button class="btn primary sm" data-a="wa" title="Send bill on WhatsApp">📲 WA</button>`:""}`}<button class="btn sm ${o.status==="void"?"":"danger"}" data-a="void">${o.status==="void"?"Restore":"Void"}</button></td>
+      <td class="act">${o.status==="open"?`<button class="btn primary sm" data-a="resume">Open</button>`:`<button class="btn yellow sm" data-a="print" title="Print bill">🖨 Print</button>${o.status==="paid"?`<button class="btn primary sm" data-a="wa" title="Send bill on WhatsApp">📲 WA</button>`:""}<button class="btn sm" data-a="view">Receipt</button>`}<button class="btn sm ${o.status==="void"?"":"danger"}" data-a="void">${o.status==="void"?"Restore":"Void"}</button></td>
     </tr>`).join("")}</tbody></table></div>
     <p class="note" style="margin-top:8px">Open and voided bills stay in history but are left out of the day's paid totals.</p>`;
 }
@@ -1303,12 +1286,16 @@ $("#histPay").addEventListener("change",renderHistory);
 $("#syncStatus").addEventListener("click",()=>{ lastActivity=Date.now(); store.refresh(true) });
 $("#lastBillBar").addEventListener("click",e=>{
   if(e.target.closest("#dismissLast")){ setLastPaid(null); renderBill(); return }
-  if(e.target.closest("#lastWaBtn")&&lastPaidOrder) openWhatsApp(lastPaidOrder);
+  if(!lastPaidOrder) return;
+  if(e.target.closest("#lastPrintBtn")) return printOrder(lastPaidOrder);
+  if(e.target.closest("#lastWaBtn")) return openWhatsApp(lastPaidOrder);
+  if(e.target.closest("#lastViewBtn")) return showReceipt(lastPaidOrder);
 });
 $("#histBody").addEventListener("click",async e=>{
   const b=e.target.closest("[data-a]"); if(!b) return;
   const o=findOrder(histDay,b.closest("tr").dataset.id); if(!o) return;
   if(b.dataset.a==="view") return showReceipt(o);
+  if(b.dataset.a==="print") return printOrder(o);
   if(b.dataset.a==="wa") return openWhatsApp(o);
   if(b.dataset.a==="resume"){
     if(!openOrders.some(x=>x.id===o.id)) openOrders=[...openOrders,o];
@@ -1459,9 +1446,7 @@ $("#lines").addEventListener("change",e=>{
 $("#billActions").addEventListener("click",async e=>{
   const b=e.target.closest("button"); if(!b||b.disabled) return;
   if(b.id==="saveOpen") return saveOrder({status:"open"});
-  if(b.id==="saveReceipt") return saveOrder({status:"paid",withReceipt:true});
-  if(b.id==="saveWa") return saveOrder({status:"paid",withWa:true});
-  if(b.id==="saveOnly") return saveOrder({status:"paid",withReceipt:false});
+  if(b.id==="saveOnly") return saveOrder({status:"paid"});
   if(b.id==="clearBill"){
     const cur=activeOrder();
     if(!cur && !cart.length) return;
