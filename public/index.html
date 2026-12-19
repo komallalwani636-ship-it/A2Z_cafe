@@ -46,7 +46,7 @@ body{margin:0}
 .pstatus.ok{color:var(--green)} .pstatus.bad{color:var(--red)}
 @media print{
   @page{size:80mm auto;margin:3mm}
-  body{background:#fff!important;color:#000!important}
+  :root,html,body{background:#fff!important;color:#000!important;color-scheme:light!important;padding:0!important;margin:0!important}
   body>*:not(#printArea){display:none!important}
   #printArea{display:block!important;width:74mm;margin:0 auto;font:12px/1.35 "Courier New",monospace;color:#000}
   #printArea .c{text-align:center}
@@ -786,20 +786,23 @@ function renderBill(){
   if(cur){
     $("#billActions").innerHTML=`
       <button class="btn primary wide" id="saveOpen" ${dis||!billDirty?"disabled":""}>${billDirty?`Update Table ${esc(activeTable)}`:`Table ${esc(activeTable)} Saved ✓`}</button>
-      <button class="btn yellow wide" id="saveOnly" ${dis?"disabled":""}>Checkout (End sitting)</button>
+      <button class="btn yellow" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
+      <button class="btn" id="printScreen" ${dis?"disabled":""}>🖨 Print bill</button>
       <button class="btn danger wide" id="clearBill">Cancel table</button>`;
-    $("#billNote").textContent="Tap more items as the customer orders, tap Update to save, and Checkout when they leave to Print or WhatsApp.";
+    $("#billNote").textContent="Tap more items as the customer orders, tap Update to save, and Checkout when they leave.";
   }else if(activeTable){
     $("#billActions").innerHTML=`
       <button class="btn primary wide" id="saveOpen" ${dis?"disabled":""}>Start Table ${esc(activeTable)} (Keep open)</button>
       <button class="btn yellow" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
-      <button class="btn danger" id="clearBill" ${dis?"disabled":""}>Clear</button>`;
-    $("#billNote").textContent=`Start Table ${activeTable} to keep the sitting open for later rounds, or Checkout to Print / WhatsApp.`;
+      <button class="btn" id="printScreen" ${dis?"disabled":""}>🖨 Print bill</button>
+      <button class="btn danger wide" id="clearBill" ${dis?"disabled":""}>Clear</button>`;
+    $("#billNote").textContent=`Start Table ${activeTable} to keep the sitting open for later rounds, or Checkout when done.`;
   }else{
     $("#billActions").innerHTML=`
       <button class="btn yellow wide" id="saveOnly" ${dis?"disabled":""}>Checkout</button>
-      <button class="btn danger wide" id="clearBill" ${dis?"disabled":""}>Clear</button>`;
-    $("#billNote").textContent="Select a table above to keep an order open across rounds, or Checkout to Print / WhatsApp.";
+      <button class="btn" id="printScreen" ${dis?"disabled":""}>🖨 Print bill</button>
+      <button class="btn danger" id="clearBill" ${dis?"disabled":""}>Clear</button>`;
+    $("#billNote").textContent="Select a table above to keep an order open across rounds, or Checkout to save.";
   }
 
   $("#billbar").hidden=!cart.length||tab!=="billing";
@@ -829,6 +832,17 @@ function toWaDigits(p){
   if(d.length===10) return "91"+d;
   if(d.length===11&&d.startsWith("0")) return "91"+d.slice(1);
   return (d.length>=11&&d.length<=15)?d:"";
+}
+function buildScreenBillOrder(){
+  const cur=activeOrder();
+  return {
+    id:cur?cur.id:"draft",
+    day:cur?cur.day:dayKey(),
+    no:cur?cur.no:nextNo(),
+    ts:Date.now(),
+    ...buildOrderPayload(),
+    status:cur?"open":"draft"
+  };
 }
 function waMessage(o){
   return [
@@ -932,6 +946,7 @@ function escpos(o,width){
   center(1);
   if(o.status==="void"){ bold(1); line("*** VOID ***"); bold(0) }
   else if(o.status==="open"){ bold(1); line("*** OPEN TABLE BILL ***"); bold(0) }
+  else if(o.status==="draft"){ bold(1); line("*** BILL PREVIEW ***"); bold(0) }
   big(1); bold(1); line("A2Z FOOD CORNER"); big(0); bold(0);
   line("Pure Veg - Fresh - Hygienic"); line(SHOP.address);
   center(0); hr();
@@ -946,7 +961,7 @@ function escpos(o,width){
   if(Math.abs(o.round)>=.01) line(pad("Round off",o.round.toFixed(2)));
   hr("=");
   raw(29,33,0x01); bold(1); line(pad("TOTAL","Rs."+o.total.toFixed(2)).slice(0,W)); bold(0); raw(29,33,0);
-  line(pad(o.status==="open"?"Status":"Paid via",o.status==="open"?"OPEN":o.pay)); hr();
+  line(pad((o.status==="open"||o.status==="draft")?"Status":"Paid via",(o.status==="open"||o.status==="draft")?"UNPAID":o.pay)); hr();
   center(1); line("100% Pure Veg - Freshly Prepared"); bold(1); line("Thank you! Visit again."); bold(0);
   raw(27,100,4);          // feed 4 lines
   raw(29,86,66,0);        // cut (ignored by printers without a cutter)
@@ -1090,24 +1105,31 @@ function saveFile(filename,data){
   a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),4000); toast("Downloaded "+filename);
 }
-function printReceipt(o){
+function renderPrintArea(o){
   const r=(a,b)=>`<tr><td>${a}</td><td class="r">${b}</td></tr>`;
   const typeLbl=o.table?`${o.type} (${o.table})`:o.type;
-  $("#printArea").innerHTML=`${o.status==="void"?'<div class="c"><b>*** VOID ***</b></div>':(o.status==="open"?'<div class="c"><b>*** OPEN TABLE BILL ***</b></div>':"")}
+  const hdrTag=o.status==="void"?'<div class="c"><b>*** VOID ***</b></div>':(o.status==="open"?'<div class="c"><b>*** OPEN TABLE BILL ***</b></div>':(o.status==="draft"?'<div class="c"><b>*** BILL PREVIEW ***</b></div>':""));
+  const footPay=(o.status==="open"||o.status==="draft")?"Status: UNPAID":`Paid via: ${esc(o.pay)}`;
+  $("#printArea").innerHTML=`${hdrTag}
     <div class="c"><h1>${SHOP.name}</h1><div>${SHOP.tagline}</div><div>${SHOP.address}</div></div><div class="hr"></div>
     <table>${r("Bill: "+billLabel(o),new Date(o.ts).toLocaleDateString("en-IN"))}${r(esc(typeLbl),timeOf(o.ts))}
     ${o.customer?r("Customer: "+esc(o.customer),""):""}${o.phone?r("Phone: "+esc(o.phone),""):""}</table><div class="hr"></div>
     <table><tr><td><b>Item</b></td><td class="r"><b>Qty</b></td><td class="r"><b>Amt</b></td></tr>
-    ${o.lines.map(l=>`<tr><td>${esc(l.name)}<br><small>@ ${l.price.toFixed(2)}</small></td><td class="r">${l.qty}</td><td class="r">${(l.price*l.qty).toFixed(2)}</td></tr>`).join("")}</table>
-    <div class="hr"></div><table>${r("Subtotal",o.sub.toFixed(2))}${o.disc?r("Discount","-"+o.disc.toFixed(2)):""}
-    ${o.gstRate?r(`CGST ${o.gstRate/2}%`,(o.gst/2).toFixed(2))+r(`SGST ${o.gstRate/2}%`,(o.gst/2).toFixed(2)):""}
-    ${Math.abs(o.round)>=.01?r("Round off",o.round.toFixed(2)):""}</table><div class="hr"></div>
-    <table class="big">${r("TOTAL","Rs. "+o.total.toFixed(2))}</table><div>${o.status==="open"?"Status: OPEN":`Paid via: ${esc(o.pay)}`}</div><div class="hr"></div>
+    ${o.lines.map(l=>`<tr><td>${esc(l.name)}<br><small>@ ${Number(l.price||0).toFixed(2)}</small></td><td class="r">${l.qty}</td><td class="r">${(Number(l.price||0)*l.qty).toFixed(2)}</td></tr>`).join("")}</table>
+    <div class="hr"></div><table>${r("Subtotal",Number(o.sub||0).toFixed(2))}${o.disc?r("Discount","-"+Number(o.disc||0).toFixed(2)):""}
+    ${o.gstRate?r(`CGST ${o.gstRate/2}%`,(Number(o.gst||0)/2).toFixed(2))+r(`SGST ${o.gstRate/2}%`,(Number(o.gst||0)/2).toFixed(2)):""}
+    ${Math.abs(o.round)>=.01?r("Round off",Number(o.round||0).toFixed(2)):""}</table><div class="hr"></div>
+    <table class="big">${r("TOTAL","Rs. "+Number(o.total||0).toFixed(2))}</table><div>${footPay}</div><div class="hr"></div>
     <div class="c">100% Pure Veg - Freshly Prepared<br><b>Thank you! Visit again.</b></div>`;
   $("#printArea").style.width=(prn.width===80?74:52)+"mm";
+  $("#printArea").dataset.ready="1";
   document.getElementById("pageSize")?.remove();
   const st=document.createElement("style"); st.id="pageSize"; st.textContent=`@media print{@page{size:${prn.width}mm auto;margin:2mm}}`; document.head.appendChild(st);
-  setTimeout(()=>window.print(),50);
+}
+function printReceipt(o){
+  renderPrintArea(o);
+  void $("#printArea").offsetHeight;
+  window.print();
 }
 async function copyText(t){
   try{ await navigator.clipboard.writeText(t); toast("Copied") }
@@ -1429,6 +1451,7 @@ $("#billActions").addEventListener("click",async e=>{
   const b=e.target.closest("button"); if(!b||b.disabled) return;
   if(b.id==="saveOpen") return saveOrder({status:"open"});
   if(b.id==="saveOnly") return saveOrder({status:"paid"});
+  if(b.id==="printScreen"){ if(!cart.length) return; return printOrder(buildScreenBillOrder()) }
   if(b.id==="clearBill"){
     const cur=activeOrder();
     if(!cur && !cart.length) return;
@@ -1449,6 +1472,11 @@ $("#billActions").addEventListener("click",async e=>{
   }
 });
 $("#billbar").addEventListener("click",()=>$("aside.bill").scrollIntoView({behavior:"smooth",block:"start"}));
+
+window.addEventListener("beforeprint",()=>{
+  if(!$("#printArea").dataset.ready && cart.length) renderPrintArea(buildScreenBillOrder());
+});
+window.addEventListener("afterprint",()=>{ delete $("#printArea").dataset.ready });
 
 // day rollover: start a fresh day after midnight
 setInterval(()=>{ if(!watched.has(dayKey())) { store.watchDay(dayKey()); renderBill() } },60000);
