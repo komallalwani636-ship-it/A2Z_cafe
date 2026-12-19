@@ -316,7 +316,6 @@ td.act .btn{margin-left:4px}
         <div class="totals" id="totals"></div>
         <div class="bill-actions" id="billActions"></div>
         <p class="note" id="billNote">Pick a table above to keep an order open across rounds, or save directly for Takeaway/Delivery.</p>
-        <div id="lastBillBar" hidden style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;background:var(--green-soft);border:1px solid var(--green)"></div>
       </aside>
     </div>
   </div>
@@ -477,7 +476,7 @@ async function api(path,opts={}){
 }
 function setOnline(ok){ $("#syncStatus").textContent=ok?"● Synced ↻":"● Offline"; $("#localBanner").hidden=ok }
 
-let lastActivity=Date.now(), lastSyncTs=0, syncing=false, lastPaidOrder=ls("a2z_last_bill")||null;
+let lastActivity=Date.now(), lastSyncTs=0, syncing=false;
 const IDLE_MS=4*60*1000, POLL_MS=60*1000;
 ["pointerdown","keydown","input"].forEach(ev=>document.addEventListener(ev,()=>{
   const wasIdle=Date.now()-lastActivity>=IDLE_MS;
@@ -803,13 +802,6 @@ function renderBill(){
     $("#billNote").textContent="Select a table above to keep an order open across rounds, or Checkout to Print / WhatsApp.";
   }
 
-  const lb=$("#lastBillBar");
-  if(lastPaidOrder){
-    lb.hidden=false;
-    lb.style.flexWrap="wrap";
-    lb.innerHTML=`<span style="font-size:14px"><b>Last bill #${billLabel(lastPaidOrder)}</b> · ${money(lastPaidOrder.total)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn yellow sm" id="lastPrintBtn">🖨 Print</button><button type="button" class="btn primary sm" id="lastWaBtn">📲 WhatsApp</button><button type="button" class="btn sm" id="lastViewBtn">Receipt</button><button type="button" class="rm" id="dismissLast" aria-label="Hide">×</button></span>`;
-  }else lb.hidden=true;
-
   $("#billbar").hidden=!cart.length||tab!=="billing";
   $("#billbarText").textContent=`${activeTable?activeTable+" · ":"View bill · "}${t.items} item${t.items===1?"":"s"}`; $("#billbarTotal").textContent=money(t.total);
 }
@@ -870,7 +862,6 @@ function openWhatsApp(o){
     window.open(waUrl(o,d),"_blank","noopener");
   };
 }
-function setLastPaid(o){ lastPaidOrder=o; ls("a2z_last_bill",o) }
 async function updateOpenOrder({checkout=false,quiet=false}={}){
   if(!activeOrderId||!cart.length||saving) return false;
   if(!requirePhone()) return false;
@@ -879,7 +870,6 @@ async function updateOpenOrder({checkout=false,quiet=false}={}){
   try{
     const saved=await store.updateOrder(activeOrderId,patch);
     if(checkout){
-      setLastPaid(saved);
       resetBillForm(""); renderTables(); renderBill(); renderMenu();
       toast(`Bill ${billLabel(saved)} checked out · ${money(saved.total)}`);
       showReceipt(saved);
@@ -908,7 +898,6 @@ async function saveOrder({status="paid"}={}){
       loadOrderIntoForm(o); renderTables(); renderBill(); renderMenu();
       toast(`Table ${o.table} started · #${billLabel(o)}`);
     }else{
-      setLastPaid(o);
       resetBillForm(""); renderTables(); renderBill(); renderMenu();
       toast(`Bill ${billLabel(o)} saved · ${money(o.total)}`);
       showReceipt(o);
@@ -1284,13 +1273,6 @@ $("#histSearch").addEventListener("input",renderHistory);
 $("#histPay").addEventListener("change",renderHistory);
 
 $("#syncStatus").addEventListener("click",()=>{ lastActivity=Date.now(); store.refresh(true) });
-$("#lastBillBar").addEventListener("click",e=>{
-  if(e.target.closest("#dismissLast")){ setLastPaid(null); renderBill(); return }
-  if(!lastPaidOrder) return;
-  if(e.target.closest("#lastPrintBtn")) return printOrder(lastPaidOrder);
-  if(e.target.closest("#lastWaBtn")) return openWhatsApp(lastPaidOrder);
-  if(e.target.closest("#lastViewBtn")) return showReceipt(lastPaidOrder);
-});
 $("#histBody").addEventListener("click",async e=>{
   const b=e.target.closest("[data-a]"); if(!b) return;
   const o=findOrder(histDay,b.closest("tr").dataset.id); if(!o) return;
