@@ -353,11 +353,16 @@ td.act .btn{margin-left:4px}
   <div class="view" id="view-customers" hidden>
     <div class="daybar">
       <h2>Customer phone book</h2>
-      <div class="search" style="min-width:210px;max-width:300px">
-        <span aria-hidden="true">⌕</span>
-        <input id="custSearch" type="search" placeholder="Search phone or name…">
-      </div>
-      <select id="custSort" aria-label="Sort customers" style="min-width:155px">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:var(--muted)">From <input type="date" id="custFrom" aria-label="From date"></label>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:var(--muted)">To <input type="date" id="custTo" aria-label="To date"></label>
+      <button class="btn sm" id="custToday">Today</button>
+      <button class="btn sm" id="cust7d">Last 7 days</button>
+      <button class="btn sm" id="custMonth">This month</button>
+      <button class="btn sm primary" id="custAll">All time</button>
+    </div>
+    <div class="daybar">
+      <input class="search" id="custSearch" type="search" placeholder="Search phone number, customer name or bill no">
+      <select id="custSort" class="btn sm" aria-label="Sort customers">
         <option value="total">Highest total bill</option>
         <option value="orders">Most bills</option>
         <option value="recent">Most recent</option>
@@ -1292,14 +1297,36 @@ function ordersCSV(k){
 }
 
 /* ---------------- Customers phone book ---------------- */
-let customersList=null, custLoading=false, custErr="";
+let customersList=null, custLoadedKey=null, custLoading=false, custErr="";
+const custRange=()=>({from:$("#custFrom").value||"",to:$("#custTo").value||""});
+const custRangeText=({from,to})=>{
+  if(from && to) return from===to?prettyDay(from):`${prettyDay(from)} – ${prettyDay(to)}`;
+  if(from) return `From ${prettyDay(from)}`;
+  if(to) return `Up to ${prettyDay(to)}`;
+  return "All time";
+};
+function updateCustPresets(){
+  const {from,to}=custRange(), today=dayKey(), mStart=today.slice(0,8)+"01", d7=shiftDay(today,-6);
+  $("#custToday").classList.toggle("primary",from===today&&to===today);
+  $("#cust7d").classList.toggle("primary",from===d7&&to===today);
+  $("#custMonth").classList.toggle("primary",from===mStart&&to===today);
+  $("#custAll").classList.toggle("primary",!from&&!to);
+}
 async function loadCustomers(force=false){
-  if(custLoading) return;
-  if(customersList!==null && !force){ renderCustomers(); return }
+  updateCustPresets();
+  const {from,to}=custRange(), key=`${from}|${to}`;
+  if(from && to && from>to){
+    custErr="From date must be on or before To date.";
+    customersList=[]; custLoadedKey=null; renderCustomers(); return;
+  }
+  if(customersList!==null && custLoadedKey===key && !force){ custErr=""; renderCustomers(); return }
   custLoading=true; custErr=""; renderCustomers();
   try{
-    const r=await api("/api/customers");
+    const path=(from||to)?`/api/customers/${from||"_"}/${to||"_"}`:"/api/customers";
+    const r=await api(path);
+    if(`${$("#custFrom").value||""}|${$("#custTo").value||""}`!==key){ custLoading=false; return loadCustomers(force) }
     customersList=Array.isArray(r.customers)?r.customers:[];
+    custLoadedKey=key;
   }catch(err){ custErr=err.message||"Couldn't load customer list." }
   finally{ custLoading=false; if(tab==="customers") renderCustomers() }
 }
@@ -1307,7 +1334,10 @@ function filteredCustomers(){
   const list=[...(customersList||[])];
   const q=$("#custSearch").value.trim().toLowerCase();
   const qd=q.replace(/\D/g,"");
-  const out=q?list.filter(c=>c.phone.includes(qd||q)||(c.name||"").toLowerCase().includes(q)):list;
+  const out=q?list.filter(c=>{
+    const billNo=(c.lastDay&&c.lastNo)?billLabel({day:c.lastDay,no:c.lastNo}).toLowerCase():"";
+    return (qd&&c.phone.includes(qd))||c.phone.includes(q)||(c.name||"").toLowerCase().includes(q)||billNo.includes(q);
+  }):list;
   const sort=$("#custSort").value;
   if(sort==="orders") out.sort((a,b)=>b.orders-a.orders||b.total-a.total||b.lastTs-a.lastTs);
   else if(sort==="recent") out.sort((a,b)=>b.lastTs-a.lastTs||b.total-a.total);
@@ -1316,24 +1346,27 @@ function filteredCustomers(){
   return out;
 }
 function renderCustomers(){
-  const el=$("#custBody");
-  if(custLoading && customersList===null){ el.innerHTML=`<div class="panel empty">Loading customer phone sheet…</div>`; return }
-  if(custErr && customersList===null){
-    el.innerHTML=`<div class="panel empty">${esc(custErr)}<div style="margin-top:10px"><button class="btn sm primary" id="custRetry">Retry</button></div></div>`;
+  updateCustPresets();
+  const el=$("#custBody"), rng=custRange(), rangeLabel=custRangeText(rng);
+  if(custLoading && (customersList===null || custLoadedKey!==`${rng.from}|${rng.to}`)){
+    el.innerHTML=`<div class="panel empty">Loading customer phone sheet…</div>`; return;
+  }
+  if(custErr){
+    el.innerHTML=`<div class="panel empty">${esc(custErr)}${rng.from&&rng.to&&rng.from>rng.to?"":`<div style="margin-top:10px"><button class="btn sm primary" id="custRetry">Retry</button></div>`}</div>`;
     return;
   }
-  const all=customersList||[], list=filteredCustomers();
-  const repeat=all.filter(c=>c.orders>1).length;
-  const totalBills=all.reduce((s,c)=>s+c.orders,0);
-  const totalSpent=all.reduce((s,c)=>s+c.total,0);
+  const all=customersList||[], list=filteredCustomers(), q=$("#custSearch").value.trim();
+  const repeat=list.filter(c=>c.orders>1).length;
+  const totalBills=list.reduce((s,c)=>s+c.orders,0);
+  const totalSpent=list.reduce((s,c)=>s+c.total,0);
   const kpis=`<div class="kpis">
-    <div class="kpi"><div class="kl">Phone numbers</div><div class="kv">${all.length}</div></div>
-    <div class="kpi"><div class="kl">Repeat customers</div><div class="kv">${repeat}</div></div>
-    <div class="kpi"><div class="kl">Total paid bills</div><div class="kv">${totalBills}</div></div>
-    <div class="kpi"><div class="kl">Lifetime billing</div><div class="kv">${money(totalSpent)}</div></div>
+    <div class="kpi"><div class="k">${q?"Matching phones":"Phone numbers"}</div><div class="v">${list.length}</div>${q?`<div class="s">of ${all.length} total</div>`:""}</div>
+    <div class="kpi"><div class="k">Repeat customers</div><div class="v">${repeat}</div></div>
+    <div class="kpi"><div class="k">Paid bills</div><div class="v">${totalBills}</div></div>
+    <div class="kpi hero"><div class="k">${rng.from||rng.to?"Billing in range":"Lifetime billing"}</div><div class="v">${money(totalSpent)}</div><div class="s">${esc(rangeLabel)}</div></div>
   </div>`;
   if(!list.length){
-    el.innerHTML=kpis+`<div class="panel empty">${all.length?"No matching phone numbers.":"No paid bills with phone numbers recorded yet."}</div>`;
+    el.innerHTML=kpis+`<div class="panel empty">${all.length?"No matching phone numbers or names for this search.":`No paid bills with phone numbers recorded (${esc(rangeLabel)}).`}</div>`;
     return;
   }
   const rows=list.map((c,i)=>{
@@ -1588,13 +1621,22 @@ window.addEventListener("afterprint",()=>{ delete $("#printArea").dataset.ready 
 // day rollover: start a fresh day after midnight
 setInterval(()=>{ if(!watched.has(dayKey())) { store.watchDay(dayKey()); renderBill() } },60000);
 
+function setCustDates(from,to){ $("#custFrom").value=from; $("#custTo").value=to; loadCustomers() }
+$("#custFrom").addEventListener("change",()=>loadCustomers());
+$("#custTo").addEventListener("change",()=>loadCustomers());
+$("#custToday").addEventListener("click",()=>{ const t=dayKey(); setCustDates(t,t) });
+$("#cust7d").addEventListener("click",()=>{ const t=dayKey(); setCustDates(shiftDay(t,-6),t) });
+$("#custMonth").addEventListener("click",()=>{ const t=dayKey(); setCustDates(t.slice(0,8)+"01",t) });
+$("#custAll").addEventListener("click",()=>setCustDates("",""));
 $("#custSearch").addEventListener("input",renderCustomers);
 $("#custSort").addEventListener("change",renderCustomers);
 $("#custRefresh").addEventListener("click",()=>loadCustomers(true));
 $("#custCsv").addEventListener("click",()=>{
   const list=filteredCustomers();
   if(!list.length){ toast("Nothing to export"); return }
-  saveFile("A2Z-customers.csv",customersCSV(),"text/csv");
+  const {from,to}=custRange();
+  const suffix=(from||to)?`-${from||"start"}-to-${to||"end"}`:"";
+  saveFile(`A2Z-customers${suffix}.csv`,customersCSV(),"text/csv");
   toast("Downloaded customer phone sheet");
 });
 $("#custBody").addEventListener("click",e=>{
@@ -1604,7 +1646,8 @@ $("#custBody").addEventListener("click",e=>{
   const c=(customersList||[]).find(x=>x.key===key); if(!c) return;
   if(b.dataset.cwa){
     const to=toWaDigits(c.phone); if(!to){ toast("Invalid phone number"); return }
-    const msg=`Thank you for visiting *A2Z Café*! 🙏\n${c.name?"Customer: "+c.name+"\n":""}Total bills so far: ${c.orders} (${money(c.total)})\nWhatsApp / Order support: 9422922091`;
+    const rng=custRange(), label=(rng.from||rng.to)?` (${custRangeText(rng)})`:" so far";
+    const msg=`Thank you for visiting *A2Z Café*! 🙏\n${c.name?"Customer: "+c.name+"\n":""}Total bills${label}: ${c.orders} (${money(c.total)})\nWhatsApp / Order support: 9422922091`;
     window.open(`https://wa.me/${to}?text=${encodeURIComponent(msg)}`,"_blank","noopener");
     return;
   }
