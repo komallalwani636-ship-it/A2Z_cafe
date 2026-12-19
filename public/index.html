@@ -252,6 +252,7 @@ td.act .btn{margin-left:4px}
       <button role="tab" data-tab="billing" aria-selected="true">Billing</button>
       <button role="tab" data-tab="history" aria-selected="false">Orders</button>
       <button role="tab" data-tab="summary" aria-selected="false">Day summary</button>
+      <button role="tab" data-tab="customers" aria-selected="false">Customers</button>
       <button id="sizeBtn" title="Text size">Aa <span id="sizeLabel">L</span></button>
       <button id="printerBtn" title="Printer settings">🖨 <span id="printerState">Printer</span></button>
       <button id="logoutBtn" title="Log out of this device">Log out</button>
@@ -346,6 +347,26 @@ td.act .btn{margin-left:4px}
       <button class="btn sm" data-today>Today</button>
     </div>
     <div id="sumBody"></div>
+  </div>
+
+  <!-- CUSTOMERS -->
+  <div class="view" id="view-customers" hidden>
+    <div class="daybar">
+      <h2>Customer phone book</h2>
+      <div class="search" style="min-width:210px;max-width:300px">
+        <span aria-hidden="true">⌕</span>
+        <input id="custSearch" type="search" placeholder="Search phone or name…">
+      </div>
+      <select id="custSort" aria-label="Sort customers" style="min-width:155px">
+        <option value="total">Highest total bill</option>
+        <option value="orders">Most bills</option>
+        <option value="recent">Most recent</option>
+        <option value="name">Name A–Z</option>
+      </select>
+      <button class="btn sm" id="custRefresh">↻ Refresh</button>
+      <button class="btn sm" id="custCsv">Download CSV</button>
+    </div>
+    <div id="custBody"></div>
   </div>
 </div>
 
@@ -1270,20 +1291,99 @@ function ordersCSV(k){
   return rows.map(r=>r.map(q).join(",")).join("\n");
 }
 
+/* ---------------- Customers phone book ---------------- */
+let customersList=null, custLoading=false, custErr="";
+async function loadCustomers(force=false){
+  if(custLoading) return;
+  if(customersList!==null && !force){ renderCustomers(); return }
+  custLoading=true; custErr=""; renderCustomers();
+  try{
+    const r=await api("/api/customers");
+    customersList=Array.isArray(r.customers)?r.customers:[];
+  }catch(err){ custErr=err.message||"Couldn't load customer list." }
+  finally{ custLoading=false; if(tab==="customers") renderCustomers() }
+}
+function filteredCustomers(){
+  const list=[...(customersList||[])];
+  const q=$("#custSearch").value.trim().toLowerCase();
+  const qd=q.replace(/\D/g,"");
+  const out=q?list.filter(c=>c.phone.includes(qd||q)||(c.name||"").toLowerCase().includes(q)):list;
+  const sort=$("#custSort").value;
+  if(sort==="orders") out.sort((a,b)=>b.orders-a.orders||b.total-a.total||b.lastTs-a.lastTs);
+  else if(sort==="recent") out.sort((a,b)=>b.lastTs-a.lastTs||b.total-a.total);
+  else if(sort==="name") out.sort((a,b)=>(a.name||"~").localeCompare(b.name||"~")||b.total-a.total);
+  else out.sort((a,b)=>b.total-a.total||b.orders-a.orders||b.lastTs-a.lastTs);
+  return out;
+}
+function renderCustomers(){
+  const el=$("#custBody");
+  if(custLoading && customersList===null){ el.innerHTML=`<div class="panel empty">Loading customer phone sheet…</div>`; return }
+  if(custErr && customersList===null){
+    el.innerHTML=`<div class="panel empty">${esc(custErr)}<div style="margin-top:10px"><button class="btn sm primary" id="custRetry">Retry</button></div></div>`;
+    return;
+  }
+  const all=customersList||[], list=filteredCustomers();
+  const repeat=all.filter(c=>c.orders>1).length;
+  const totalBills=all.reduce((s,c)=>s+c.orders,0);
+  const totalSpent=all.reduce((s,c)=>s+c.total,0);
+  const kpis=`<div class="kpis">
+    <div class="kpi"><div class="kl">Phone numbers</div><div class="kv">${all.length}</div></div>
+    <div class="kpi"><div class="kl">Repeat customers</div><div class="kv">${repeat}</div></div>
+    <div class="kpi"><div class="kl">Total paid bills</div><div class="kv">${totalBills}</div></div>
+    <div class="kpi"><div class="kl">Lifetime billing</div><div class="kv">${money(totalSpent)}</div></div>
+  </div>`;
+  if(!list.length){
+    el.innerHTML=kpis+`<div class="panel empty">${all.length?"No matching phone numbers.":"No paid bills with phone numbers recorded yet."}</div>`;
+    return;
+  }
+  const rows=list.map((c,i)=>{
+    const avg=c.orders?c.total/c.orders:0;
+    const last=c.lastDay?`${esc(prettyDay(c.lastDay))}${c.lastNo?" · #"+esc(billLabel({day:c.lastDay,no:c.lastNo})):""}`:"—";
+    return `<tr>
+      <td class="num">${i+1}</td>
+      <td><strong>${esc(c.phone)}</strong></td>
+      <td>${esc(c.name||"—")}</td>
+      <td class="num">${c.orders}</td>
+      <td class="num">${money(avg)}</td>
+      <td>${last}</td>
+      <td class="num"><b>${money(c.total)}</b></td>
+      <td style="white-space:nowrap;display:flex;gap:6px">
+        <button class="btn sm" data-cwa="${esc(c.key)}" title="Send WhatsApp message">📲 WA</button>
+        <button class="btn sm" data-cbill="${esc(c.key)}" title="Start new bill for this customer">New bill</button>
+      </td>
+    </tr>`;
+  }).join("");
+  el.innerHTML=kpis+`<div class="table-wrap"><table class="orders">
+    <thead><tr><th class="num">#</th><th>Phone number</th><th>Customer</th><th class="num">Bills</th><th class="num">Avg bill</th><th>Last visit</th><th class="num">Total bill</th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+function customersCSV(){
+  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  const rows=[["Phone","Customer","Bills","Average Bill","Last Visit Date","Last Bill No","Total Bill"]];
+  filteredCustomers().forEach(c=>{
+    const avg=c.orders?Math.round((c.total/c.orders)*100)/100:0;
+    rows.push([c.phone,c.name||"",c.orders,avg,c.lastDay||"",c.lastNo?billLabel({day:c.lastDay,no:c.lastNo}):"",c.total]);
+  });
+  return rows.map(r=>r.map(q).join(",")).join("\n");
+}
+
 /* ---------------- Tabs & wiring ---------------- */
 let tab="billing";
 function setTab(t){
   tab=t; $$("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));
-  ["billing","history","summary"].forEach(v=>$("#view-"+v).hidden=v!==t);
+  ["billing","history","summary","customers"].forEach(v=>$("#view-"+v).hidden=v!==t);
   $("#billbar").hidden=!cart.length||t!=="billing";
   if(t==="history"){ store.watchDay(histDay); renderHistory() }
   if(t==="summary"){ store.watchDay(sumDay); renderSummary() }
+  if(t==="customers"){ loadCustomers() }
   try{ history.replaceState(null,"",t==="billing"?location.pathname:"#"+t) }catch(e){}
 }
 function onDayChange(k){
+  customersList=null;
   if(k===dayKey()) renderBill();
   if(tab==="history"&&k===histDay) renderHistory();
   if(tab==="summary"&&k===sumDay) renderSummary();
+  if(tab==="customers") loadCustomers(true);
 }
 function renderAll(){ renderTables(); renderCats(); renderMenu(); renderBill() }
 
@@ -1488,8 +1588,35 @@ window.addEventListener("afterprint",()=>{ delete $("#printArea").dataset.ready 
 // day rollover: start a fresh day after midnight
 setInterval(()=>{ if(!watched.has(dayKey())) { store.watchDay(dayKey()); renderBill() } },60000);
 
+$("#custSearch").addEventListener("input",renderCustomers);
+$("#custSort").addEventListener("change",renderCustomers);
+$("#custRefresh").addEventListener("click",()=>loadCustomers(true));
+$("#custCsv").addEventListener("click",()=>{
+  const list=filteredCustomers();
+  if(!list.length){ toast("Nothing to export"); return }
+  saveFile("A2Z-customers.csv",customersCSV(),"text/csv");
+  toast("Downloaded customer phone sheet");
+});
+$("#custBody").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.id==="custRetry"){ loadCustomers(true); return }
+  const key=b.dataset.cwa||b.dataset.cbill;
+  const c=(customersList||[]).find(x=>x.key===key); if(!c) return;
+  if(b.dataset.cwa){
+    const to=toWaDigits(c.phone); if(!to){ toast("Invalid phone number"); return }
+    const msg=`Thank you for visiting *A2Z Café*! 🙏\n${c.name?"Customer: "+c.name+"\n":""}Total bills so far: ${c.orders} (${money(c.total)})\nWhatsApp / Order support: 9422922091`;
+    window.open(`https://wa.me/${to}?text=${encodeURIComponent(msg)}`,"_blank","noopener");
+    return;
+  }
+  if(b.dataset.cbill){
+    if(activeOrderId) resetBillForm("");
+    $("#custPhone").value=c.phone; $("#custName").value=c.name||"";
+    persistBillState(); setTab("billing"); renderBill(); toast("Customer filled on bill");
+  }
+});
+
 renderAll();
-const h=(location.hash||"").slice(1); if(["history","summary"].includes(h)) setTab(h);
+const h=(location.hash||"").slice(1); if(["history","summary","customers"].includes(h)) setTab(h);
 store.init();
 </script>
 
